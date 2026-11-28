@@ -54,6 +54,7 @@ Content-Type: application/json
   "cores": 4,
   "swap_used": 0, "swap_total": 2048, "swap_pct": 0.0,
   "net_rx_rate": 1024, "net_tx_rate": 512, "net_rx_month": 1234567, "net_tx_month": 987654,
+  "net_valid": true,
   "disk_r_rate": 0, "disk_w_rate": 0,
   "temp": 52.0,
   "uptime": 86400,
@@ -72,6 +73,16 @@ Content-Type: application/json
 > 老版本受控端不上报该字段，服务端对应列保持为空（= 未知），**不会导致上报被拒**。
 > 服务端逐字段清洗：`build_sha` 必须 7–40 位 hex，`build_time` 必须 UTC RFC3339，
 > `platform` 必须形如 `linux-amd64`，不合规的一律丢弃为空串。
+>
+> `net_valid` 是**可选**的网络读取有效性标记：`false` 表示本轮网络读取失败，两个实时速率会落库为 `null`，且本轮不推进流量计数器基线；缺省、`true` 或非布尔值均按有效处理，保持旧 Agent 兼容。失败轮仍会更新心跳、版本与其它指标（容量硬限时仍按既有策略停写历史）。Agent 启动首报没有前样本，速率暂仍为 `0`，与此标记无关。
+
+## 标准公开 API（`/api/v1/*`）
+
+端点包括 `/api/v1/sites`、`/nodes`、`/nodes/:uuid`、`/nodes/:uuid/metrics`、`/nodes/:uuid/records`、`/nodes/:uuid/capability`，统一响应信封为 `{ code, message, data }`，并受公开页开关门控。
+
+- `GET /nodes/:uuid` 的 `data.realtime.network.up/down` 为**可空数值**（字节/秒）：读取失败或尚未采样时为 `null`，真实零速率为 `0`。
+- `GET /nodes/:uuid/metrics` 的每个 `points[]` 同样保留 `net_rx_rate/net_tx_rate: null`；调用方应断点绘图，不得把 `null` 强转为 `0`。
+- 第三方主题兼容层的 `public:queryMetrics` 会**省略**速率为 NULL 的点，而不是生成零值点；其扁平 records/latest/realtime 字段为维持社区主题契约仍可能显示 `0`，这是已知限制，不能据此判断网络真实空闲。
 
 ## 管理接口
 

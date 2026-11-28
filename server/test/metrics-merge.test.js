@@ -152,6 +152,45 @@ test('S2.5 probes 合并：小时行 n_ok/n_ms 与明细一起加权', () => {
   assert.strictEqual(points[1].loss, 100);
 });
 
+test('网络速率合并：NULL 不参与加权，全 NULL 桶保持 NULL', () => {
+  const id = db.createAgent({ name: 'merge-net-null' }).id;
+  const h0 = rollup.hourStart(Date.now() - 3 * H);
+  metric(id, h0 + 5 * MIN, { net_rx_rate: 100, net_tx_rate: null });
+  metric(id, h0 + 10 * MIN, { net_rx_rate: null, net_tx_rate: null });
+  rollup.foldHour(h0);
+  metric(id, h0 + H + 5 * MIN, { net_rx_rate: null, net_tx_rate: 50 });
+  metric(id, h0 + H + 10 * MIN, { net_rx_rate: null, net_tx_rate: null });
+
+  const rows = db.getMetricsSparklinesOne(id, h0, 2, h0 + 2 * H);
+  assert.strictEqual(rows.length, 2);
+  assert.strictEqual(rows[0].net_rx_rate, 100, '小时 NULL 样本不拉低有效均值');
+  assert.strictEqual(rows[0].net_tx_rate, null, '全 NULL 小时不得变成 0');
+  assert.strictEqual(rows[1].net_rx_rate, null, '明细末点必须保留 NULL');
+  assert.strictEqual(rows[1].net_tx_rate, null, '明细末点必须保留 NULL');
+});
+
+test('迷你图单桶采样：首末明细不得互相覆盖，NULL 末点仍保留', () => {
+  const id = db.createAgent({ name: 'merge-single-bucket' }).id;
+  const now = Date.now();
+  const first = now - 4 * MIN;
+  metric(id, first, { net_rx_rate: 100, net_tx_rate: 50 });
+  metric(id, now - 3 * MIN, { net_rx_rate: null, net_tx_rate: null });
+  metric(id, now - 2 * MIN, { net_rx_rate: null, net_tx_rate: null });
+  metric(id, now, { net_rx_rate: null, net_tx_rate: null });
+
+  const one = db.getMetricsSparklinesOne(id, now - 24 * H, 120, now + 1);
+  assert.strictEqual(one.length, 2, '单桶也必须保留首末两个明细点');
+  assert.strictEqual(one[0].ts, first);
+  assert.strictEqual(one[0].net_rx_rate, 100);
+  assert.strictEqual(one[1].ts, now);
+  assert.strictEqual(one[1].net_rx_rate, null);
+
+  const all = db.metricsSparklinesAllSampled(now - 24 * H, 120, now + 1).filter(r => r.agent_id === id);
+  assert.strictEqual(all.length, 2, '跨节点迷你图同样不得丢掉首点');
+  assert.strictEqual(all[0].ts, first);
+  assert.strictEqual(all[1].ts, now);
+});
+
 test('S2.4 prune：水位线落后时不删未折叠明细；正常时明细保留 DETAIL_DAYS', () => {
   const now = Date.now();
   const id = db.createAgent({ name: 'merge-prune' }).id;

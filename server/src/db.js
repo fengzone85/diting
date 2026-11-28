@@ -1312,7 +1312,7 @@ const accumulateTraffic = (agentId, report, nowMs = Date.now()) => {
   const out = traffic.accumulate(state, agent, report, nowMs, tzOffsetHours);
   report.net_rx_month = out.used_rx;
   report.net_tx_month = out.used_tx;
-  trafficDirty.add(agentId);
+  if (out.state_changed !== false) trafficDirty.add(agentId);
   return out;
 };
 

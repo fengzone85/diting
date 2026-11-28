@@ -70,6 +70,19 @@ test('validateReport: net_rx/net_tx/month_rotate 可空、限安全整数与 0�
   assert.strictEqual(negative.month_rotate, null);
 });
 
+test('validateReport: net_valid 仅严格 false 生效，无效轮速率为 NULL', () => {
+  const invalid = report({ net_valid: false, net_rx_rate: 123, net_tx_rate: 456 });
+  assert.strictEqual(invalid.net_valid, false);
+  assert.strictEqual(invalid.net_rx_rate, null);
+  assert.strictEqual(invalid.net_tx_rate, null);
+  for (const value of [undefined, null, true, 'false', 0]) {
+    const valid = report({ net_valid: value, net_rx_rate: 123, net_tx_rate: 456 });
+    assert.notStrictEqual(valid.net_valid, false);
+    assert.strictEqual(valid.net_rx_rate, 123);
+    assert.strictEqual(valid.net_tx_rate, 456);
+  }
+});
+
 test('lastResetDate: 31 日短月顺延下月 1 日；闰年/平年 2 月 29 日边界', () => {
   const tz = 0;
   assert.strictEqual(traffic.lastResetDate(31, Date.UTC(2026, 3, 10), tz), Date.UTC(2026, 2, 31), '2026-04-10 的 31 日重置应取 2026-03-31');
@@ -104,6 +117,18 @@ test('accumulateTraffic: cumulative=绝对计数器；windowed 首报基线、�
   const w3 = report({ net_rx: 900, net_tx: 400 });
   const wo3 = db.accumulateTraffic(b.id, w3, Date.now());
   assert.deepStrictEqual({ rx: wo3.used_rx, tx: wo3.used_tx }, { rx: 600, tx: 300 }, '计数器回退不得产生负 delta');
+});
+
+test('accumulateTraffic: 首轮无效不标脏，也不产生计数器基线', () => {
+  const a = db.createAgent({ name: 'traffic-first-invalid' });
+  const r = report({ net_valid: false, net_rx: 0, net_tx: 0, net_epoch: '' });
+  const out = db.accumulateTraffic(a.id, r, Date.now());
+  assert.strictEqual(out.state_changed, false);
+  assert.strictEqual(r.net_rx_month, 0);
+  assert.strictEqual(r.net_tx_month, 0);
+  db.flushTraffic();
+  const persisted = db.db.prepare('SELECT * FROM traffic_state WHERE agent_id=?').get(a.id);
+  assert.strictEqual(persisted, undefined, '无效首轮不得落盘伪造基线');
 });
 
 test('accumulateTraffic: legacy（无 net_rx/net_tx）透传上报月累计并忽略 month_rotate', () => {

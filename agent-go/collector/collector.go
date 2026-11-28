@@ -91,6 +91,8 @@ type Metrics struct {
 	// 网络实时速率（B/s）
 	NetRxRate float64 `json:"net_rx_rate"`
 	NetTxRate float64 `json:"net_tx_rate"`
+	// NetValid=false 表示本轮网络读取失败；nil 为有效或 legacy，字段省略。
+	NetValid *bool `json:"net_valid,omitempty"`
 
 	// 网络累计字节（P2 起上报；服务端 traffic_state 累加器以此为周期基线，
 	// 并回写 net_rx_month/net_tx_month——Go 端不再本地累加，P4 cleanup 已删 state 包）

@@ -5,6 +5,8 @@ import type { Agent, Sparklines, SparklinePoint } from '../services/types';
 import { formatBytes, formatDuration, formatPercent, formatBitsPerSecond, formatNumber } from '../utils/format';
 import { providerAlias } from '../composables/useApp';
 import { useI18n } from '../composables/useI18n';
+import { sparklinePaths } from '../utils/sparkline';
+import { combinedNetworkRate } from '../utils/trafficRates';
 
 const { t } = useI18n();
 
@@ -70,32 +72,28 @@ const isWindows = computed(() => (props.agent.os || '').toLowerCase().includes('
 const hist = computed(() => props.sparklines?.[props.agent.id] || []);
 const histOk = computed(() => Array.isArray(hist.value) && hist.value.length > 0);
 
-function ptsString(values: (number | undefined | null)[], w = 60, h = 32, fixedMin?: number, fixedMax?: number) {
-  const arr = values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
-  if (arr.length === 0) return '';
-  const max = fixedMax != null ? fixedMax : Math.max(...arr, 1e-9);
-  const min = fixedMin != null ? fixedMin : Math.min(...arr, 0);
-  const range = (max - min) || 1;
-  return arr.map((v, i) => `${(i/(arr.length-1||1)*w).toFixed(1)},${(h-((v-min)/range)*(h-2)-1).toFixed(1)}`).join(' ');
-}
-
-// 百分比类指标（CPU/内存/温度/swap）使用统一 0–100 基准，保证各图尺度一致、可比
-// 为了让各胶囊 sparkline 在视觉上均紧贴文字、占满容器高度,统一使用自适应缩放。
-// 若后续需要跨胶囊 0-100 可比性,可在设置中增加统一尺度开关。
-const sparkCpuPts = computed(() => ptsString(histOk.value ? hist.value.map((x: SparklinePoint) => x.cpu ?? x.cpu_percent) : [cpu.value]));
-const sparkMemPts = computed(() => ptsString(histOk.value ? hist.value.map((x: SparklinePoint) => x.mem_pct) : [props.agent.mem_pct]));
+const sparkCpuPaths = computed(() => sparklinePaths(histOk.value ? hist.value.map((x: SparklinePoint) => x.cpu ?? x.cpu_percent) : [cpu.value]));
+const sparkMemPaths = computed(() => sparklinePaths(histOk.value ? hist.value.map((x: SparklinePoint) => x.mem_pct) : [props.agent.mem_pct]));
 // 负载/进程胶囊：Windows 无 Unix load（load1 恒 0），改显示进程总数 sparkline；
 // 非 Windows 维持 load1。与下方 value 展示的 isWindows 分支保持同一口径。
-const sparkLoadPts = computed(() => ptsString(
+const sparkLoadPaths = computed(() => sparklinePaths(
   histOk.value
     ? hist.value.map((x: SparklinePoint) => (isWindows.value ? x.process_count : x.load1))
     : [isWindows.value ? props.agent.process_count : props.agent.load1]
 ));
-const sparkTempPts = computed(() => ptsString(histOk.value ? hist.value.map((x: SparklinePoint) => x.temp) : [props.agent.temp]));
-const sparkSwapPts = computed(() => ptsString(histOk.value ? hist.value.map((x: SparklinePoint) => x.swap_pct) : [props.agent.swap_pct]));
-const sparkIOPtsR = computed(() => ptsString(histOk.value ? hist.value.map((x: SparklinePoint) => +(x.disk_r_rate!/1048576).toFixed(1)) : [0]));
-const sparkIOPtsW = computed(() => ptsString(histOk.value ? hist.value.map((x: SparklinePoint) => +(x.disk_w_rate!/1048576).toFixed(1)) : [0]));
-const sparkNetPts = computed(() => ptsString(histOk.value ? hist.value.map((x: SparklinePoint) => +((x.net_rx_rate||0)/1024).toFixed(1)) : [0]));
+const sparkTempPaths = computed(() => sparklinePaths(histOk.value ? hist.value.map((x: SparklinePoint) => x.temp) : [props.agent.temp]));
+const sparkSwapPaths = computed(() => sparklinePaths(histOk.value ? hist.value.map((x: SparklinePoint) => x.swap_pct) : [props.agent.swap_pct]));
+const sparkIOPathsR = computed(() => sparklinePaths(histOk.value ? hist.value.map((x: SparklinePoint) => x.disk_r_rate == null ? null : +(x.disk_r_rate / 1048576).toFixed(1)) : [0]));
+const sparkIOPathsW = computed(() => sparklinePaths(histOk.value ? hist.value.map((x: SparklinePoint) => x.disk_w_rate == null ? null : +(x.disk_w_rate / 1048576).toFixed(1)) : [0]));
+// 任一方向缺失即断点，不能用 0 伪造网络活动。
+const sparkNetPaths = computed(() => sparklinePaths(
+  histOk.value
+    ? hist.value.map((x: SparklinePoint) => {
+        const rate = combinedNetworkRate(x);
+        return rate == null ? null : +(rate / 1024).toFixed(1);
+      })
+    : [combinedNetworkRate(props.agent)]
+));
 
 // 月流量进度（quota_gb > 0 时显示进度条）
 const trafficPct = computed(() => {
@@ -135,33 +133,33 @@ const trafficPct = computed(() => {
     <!-- ===== 旧版 .metrics：3 列 grid ===== -->
     <div class="card-metrics">
       <div class="card-metric">
-        <div class="m-spark"><svg class="spark" viewBox="0 0 60 32" preserveAspectRatio="none"><polyline v-if="sparkCpuPts" :points="sparkCpuPts" fill="none" stroke="#5cb6a5" stroke-width="0.75" stroke-opacity="0.72" vector-effect="non-scaling-stroke" /></svg></div>
+        <div class="m-spark"><svg class="spark" viewBox="0 0 60 32" preserveAspectRatio="none"><path v-for="(d, i) in sparkCpuPaths" :key="i" :d="d" fill="none" stroke="#5cb6a5" stroke-width="0.75" stroke-opacity="0.72" vector-effect="non-scaling-stroke" /></svg></div>
         <div class="m-info"><span class="m-lbl">{{ t('card.cpu') }}</span><span class="m-val" :class="pctClass(cpu)">{{ formatPercent(cpu) }}</span></div>
       </div>
       <div class="card-metric">
-        <div class="m-spark"><svg class="spark" viewBox="0 0 60 32" preserveAspectRatio="none"><polyline v-if="sparkLoadPts" :points="sparkLoadPts" fill="none" stroke="#ffce5c" stroke-width="0.75" stroke-opacity="0.72" vector-effect="non-scaling-stroke" /></svg></div>
+        <div class="m-spark"><svg class="spark" viewBox="0 0 60 32" preserveAspectRatio="none"><path v-for="(d, i) in sparkLoadPaths" :key="i" :d="d" fill="none" stroke="#ffce5c" stroke-width="0.75" stroke-opacity="0.72" vector-effect="non-scaling-stroke" /></svg></div>
         <div class="m-info"><span class="m-lbl">{{ isWindows ? t('card.process') : t('card.load') }}</span><span class="m-val">{{ isWindows ? (agent.process_count != null ? String(agent.process_count) : '—') : (agent.load1 != null ? agent.load1.toFixed(2) : '—') }}</span></div>
       </div>
       <div class="card-metric">
-        <div class="m-spark"><svg class="spark" viewBox="0 0 60 32" preserveAspectRatio="none"><polyline v-if="sparkIOPtsR" :points="sparkIOPtsR" fill="none" stroke="#4ea5d9" stroke-width="0.75" stroke-opacity="0.72" vector-effect="non-scaling-stroke" /><polyline v-if="sparkIOPtsW" :points="sparkIOPtsW" fill="none" stroke="#ff9f59" stroke-width="0.75" stroke-opacity="0.72" vector-effect="non-scaling-stroke" /></svg></div>
+        <div class="m-spark"><svg class="spark" viewBox="0 0 60 32" preserveAspectRatio="none"><path v-for="(d, i) in sparkIOPathsR" :key="`r-${i}`" :d="d" fill="none" stroke="#4ea5d9" stroke-width="0.75" stroke-opacity="0.72" vector-effect="non-scaling-stroke" /><path v-for="(d, i) in sparkIOPathsW" :key="`w-${i}`" :d="d" fill="none" stroke="#ff9f59" stroke-width="0.75" stroke-opacity="0.72" vector-effect="non-scaling-stroke" /></svg></div>
         <div class="m-info"><span class="m-lbl">IO</span><span class="m-val">{{ ((agent.disk_r_rate||0)/1048576).toFixed(2) }}/{{ ((agent.disk_w_rate||0)/1048576).toFixed(2) }}</span></div>
       </div>
       <!-- 内存/温度/swap 独立胶囊，图形在上、文字紧贴图形下方 -->
       <div class="card-metric">
-        <div class="m-spark"><svg class="spark" viewBox="0 0 60 32" preserveAspectRatio="none"><polyline v-if="sparkMemPts" :points="sparkMemPts" fill="none" stroke="#6c9eff" stroke-width="0.75" stroke-opacity="0.72" vector-effect="non-scaling-stroke" /></svg></div>
+        <div class="m-spark"><svg class="spark" viewBox="0 0 60 32" preserveAspectRatio="none"><path v-for="(d, i) in sparkMemPaths" :key="i" :d="d" fill="none" stroke="#6c9eff" stroke-width="0.75" stroke-opacity="0.72" vector-effect="non-scaling-stroke" /></svg></div>
         <div class="m-info"><span class="m-lbl">RAM</span><span class="m-val" :class="pctClass(agent.mem_pct)">{{ formatPercent(agent.mem_pct) }}</span></div>
       </div>
       <div class="card-metric">
-        <div class="m-spark"><svg class="spark" viewBox="0 0 60 32" preserveAspectRatio="none"><polyline v-if="sparkTempPts" :points="sparkTempPts" fill="none" stroke="#ff7a59" stroke-width="0.75" stroke-opacity="0.72" vector-effect="non-scaling-stroke" /></svg></div>
+        <div class="m-spark"><svg class="spark" viewBox="0 0 60 32" preserveAspectRatio="none"><path v-for="(d, i) in sparkTempPaths" :key="i" :d="d" fill="none" stroke="#ff7a59" stroke-width="0.75" stroke-opacity="0.72" vector-effect="non-scaling-stroke" /></svg></div>
         <div class="m-info"><span class="m-lbl">{{ t('node.temp') }}</span><span class="m-val">{{ agent.temp != null ? agent.temp.toFixed(1)+'°C' : '—' }}</span></div>
       </div>
       <div class="card-metric">
-        <div class="m-spark"><svg class="spark" viewBox="0 0 60 32" preserveAspectRatio="none"><polyline v-if="sparkSwapPts" :points="sparkSwapPts" fill="none" stroke="#a06bff" stroke-width="0.75" stroke-opacity="0.72" vector-effect="non-scaling-stroke" /></svg></div>
+        <div class="m-spark"><svg class="spark" viewBox="0 0 60 32" preserveAspectRatio="none"><path v-for="(d, i) in sparkSwapPaths" :key="i" :d="d" fill="none" stroke="#a06bff" stroke-width="0.75" stroke-opacity="0.72" vector-effect="non-scaling-stroke" /></svg></div>
         <div class="m-info"><span class="m-lbl">Swap</span><span class="m-val" :class="pctClass(agent.swap_pct)">{{ formatPercent(agent.swap_pct) }}</span></div>
       </div>
       <!-- 网络+探针 跨3列（置于内存胶囊下方） -->
       <div class="card-metric card-metric-wide">
-        <div class="m-spark"><svg class="spark" viewBox="0 0 60 32" preserveAspectRatio="none"><polyline v-if="sparkNetPts" :points="sparkNetPts" fill="none" stroke="#4dd591" stroke-width="0.75" stroke-opacity="0.72" vector-effect="non-scaling-stroke" /></svg></div>
+        <div class="m-spark"><svg class="spark" viewBox="0 0 60 32" preserveAspectRatio="none"><path v-for="(d, i) in sparkNetPaths" :key="i" :d="d" fill="none" stroke="#4dd591" stroke-width="0.75" stroke-opacity="0.72" vector-effect="non-scaling-stroke" /></svg></div>
         <div class="m-info">
           <span class="m-lbl">{{ t('public.network') }}</span>
           <span class="m-val">↓ {{ formatBitsPerSecond(agent.net_rx_rate) }} &nbsp;↑ {{ formatBitsPerSecond(agent.net_tx_rate) }}</span>

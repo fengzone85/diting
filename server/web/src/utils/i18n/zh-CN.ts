@@ -675,6 +675,7 @@ export const zhCN: Record<string, string> = {
   'public.avgMem': '平均内存',
   'public.diskUsage': '磁盘占用',
   'public.netRate': '实时速率',
+  'public.netRatePartial': '部分节点速率不可用',
   'public.swap': '交换分区',
   'public.traffic': 'TFC',
   'public.trafficOverview': '流量概览',

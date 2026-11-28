@@ -60,6 +60,50 @@ test('GET /api/public/agents 返回 200 与数组', async () => {
 
 // ---- 鉴权矩阵 ----
 
+test('P1：网络无效轮仍写 NULL 速率与心跳，但不推进流量基线', async () => {
+  const a = db.createAgent({ name: 'itest-net-invalid' });
+  const auth = { 'X-Agent-ID': a.id, Authorization: `Bearer ${a.token}` };
+  const base = {
+    cpu: 7, mem_used: 1, mem_total: 2, mem_pct: 50,
+    os: 'Linux', hostname: 'itest-net-invalid', month_rotate: 0,
+  };
+  const first = await request(app).post('/api/report').set(auth).set('X-Forwarded-Proto', 'https')
+    .send(Object.assign({}, base, { net_rx: 1000, net_tx: 500, net_rx_rate: 10, net_tx_rate: 5, net_epoch: 'boot-a/abc' }));
+  assert.strictEqual(first.status, 200);
+  const seenBefore = db.getAgent(a.id).last_seen;
+
+  const failed = await request(app).post('/api/report').set(auth).set('X-Forwarded-Proto', 'https')
+    .send(Object.assign({}, base, {
+      net_valid: false, net_rx: 0, net_tx: 0, net_rx_rate: 0, net_tx_rate: 0, net_epoch: '',
+    }));
+  assert.strictEqual(failed.status, 200);
+  const metric = db.getLatestMetric(a.id);
+  assert.strictEqual(metric.net_rx_rate, null);
+  assert.strictEqual(metric.net_tx_rate, null);
+  assert.strictEqual(metric.net_rx_month, 1000);
+  assert.strictEqual(metric.net_tx_month, 500);
+  assert.strictEqual(metric.cpu, 7);
+  assert.ok(db.getAgent(a.id).last_seen >= seenBefore, '无效轮仍须更新心跳');
+
+  const detail = await request(app).get(`/api/v1/nodes/${a.id}`);
+  assert.strictEqual(detail.status, 200);
+  assert.strictEqual(detail.body.data.realtime.network.down, null);
+  assert.strictEqual(detail.body.data.realtime.network.up, null);
+  const history = await request(app).get(`/api/v1/nodes/${a.id}/metrics?hours=1&max_points=100`);
+  assert.strictEqual(history.status, 200);
+  assert.ok(history.body.data.points.length >= 1);
+  const point = history.body.data.points.find((p) => p.ts === new Date(metric.ts).toISOString());
+  assert.ok(point, '最新无效轮应出现在历史响应中');
+  assert.strictEqual(point.net_rx_rate, null);
+  assert.strictEqual(point.net_tx_rate, null);
+
+  const recovered = await request(app).post('/api/report').set(auth).set('X-Forwarded-Proto', 'https')
+    .send(Object.assign({}, base, { net_rx: 1200, net_tx: 700, net_rx_rate: 20, net_tx_rate: 10, net_epoch: 'boot-a/abc' }));
+  assert.strictEqual(recovered.status, 200);
+  assert.strictEqual(db.getLatestMetric(a.id).net_rx_month, 1200);
+  assert.strictEqual(db.getLatestMetric(a.id).net_tx_month, 700);
+});
+
 test('POST /api/login 错误 Token → 401 invalid credentials（与密码通道统一防枚举）', async () => {
   const res = await request(app)
     .post('/api/login')

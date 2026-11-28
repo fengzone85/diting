@@ -190,6 +190,30 @@ test('钳制: 非数组入参不抛错（防御性）', () => {
   assert.doesNotThrow(() => queryMetrics({}));
 });
 
+test('网络无效轮的 NULL 速率不得生成 0 假点，count 与 points 对齐', () => {
+  const id = db.createAgent({ name: 'test-net-null' }).id;
+  db.insertMetric(id, row(id, NOW - 2 * 60 * 1000, { net_rx_rate: 100, net_tx_rate: 50 }));
+  db.insertMetric(id, row(id, NOW - 60 * 1000, { net_rx_rate: null, net_tx_rate: null }));
+  db.insertMetric(id, row(id, NOW, { net_rx_rate: 0, net_tx_rate: 0 }));
+  const out = queryMetrics({
+    metric_keys: ['net.in.rate', 'net.out.rate'], entity_ids: [id], hours: 1, maxPoints: 100,
+  });
+  assert.strictEqual(out.series.length, 2);
+  for (const s of out.series) {
+    assert.strictEqual(s.points.length, 2, '只保留有效点：100 与真实 0');
+    assert.strictEqual(s.count, 2);
+    assert.ok(s.points.every(p => p.value !== null));
+    assert.strictEqual(s.points[s.points.length - 1].value, 0, '真实零值不能被丢弃');
+  }
+});
+
+test('网络速率全 NULL 时不生成 series', () => {
+  const id = db.createAgent({ name: 'test-net-all-null' }).id;
+  db.insertMetric(id, row(id, NOW, { net_rx_rate: null, net_tx_rate: null }));
+  const out = queryMetrics({ metric_keys: ['net.in.rate', 'net.out.rate'], entity_ids: [id], hours: 1 });
+  assert.strictEqual(out.series.length, 0);
+});
+
 // ── 兼容性：series 结构不变 ────────────────────────────────────
 test('兼容: series 结构字段完整（task_id/unit/points 形状锁定）', () => {
   const out = queryMetrics({ metric_keys: ['ping.latency_ms'], entity_ids: [A1], hours: 1, maxPoints: 50 });

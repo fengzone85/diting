@@ -105,8 +105,8 @@ function toRealtime(m) {
     load: { load1: Number(m.load1) || 0, load5: Number(m.load5) || 0, load15: Number(m.load15) || 0 },
     disk: { total: Number(m.disk_total) || null, used: Number(m.disk_used) || null },
     network: {
-      up: Number(m.net_tx_rate) || 0,
-      down: Number(m.net_rx_rate) || 0,
+      up: m.net_tx_rate != null ? Number(m.net_tx_rate) : null,
+      down: m.net_rx_rate != null ? Number(m.net_rx_rate) : null,
       totalUp: Number(m.net_tx_month) || 0,
       totalDown: Number(m.net_rx_month) || 0
     },
@@ -187,8 +187,8 @@ router.get('/nodes/:uuid/metrics', (req, res) => {
     load5: Number(r.load5) || 0,
     load15: Number(r.load15) || 0,
     process_count: Number(r.process_count) || 0,
-    net_rx_rate: Number(r.net_rx_rate) || 0,
-    net_tx_rate: Number(r.net_tx_rate) || 0,
+    net_rx_rate: r.net_rx_rate != null ? Number(r.net_rx_rate) : null,
+    net_tx_rate: r.net_tx_rate != null ? Number(r.net_tx_rate) : null,
     net_rx_month: Number(r.net_rx_month) || 0,
     net_tx_month: Number(r.net_tx_month) || 0,
     disk_used: Number(r.disk_used) || 0,

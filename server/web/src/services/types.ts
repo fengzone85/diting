@@ -43,8 +43,8 @@ export interface Agent {
   disk_pct?: number;
   disk_used?: number;
   disk_total?: number;
-  net_rx_rate?: number;
-  net_tx_rate?: number;
+  net_rx_rate?: number | null;
+  net_tx_rate?: number | null;
   net_rx_month?: number;
   net_tx_month?: number;
   load1?: number;
@@ -90,8 +90,8 @@ export interface Agent {
     disk_used?: number;
     disk_total?: number;
     disk_pct?: number;
-    net_rx_rate?: number;
-    net_tx_rate?: number;
+    net_rx_rate?: number | null;
+    net_tx_rate?: number | null;
     net_rx_month?: number;
     net_tx_month?: number;
     load1?: number;
@@ -312,8 +312,8 @@ export interface SparklinePoint {
   disk_w_rate?: number;
   disk_used?: number;
   disk_total?: number;
-  net_rx_rate?: number;
-  net_tx_rate?: number;
+  net_rx_rate?: number | null;
+  net_tx_rate?: number | null;
   load1?: number;
   process_count?: number;
   temp?: number;

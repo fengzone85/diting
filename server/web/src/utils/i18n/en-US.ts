@@ -684,6 +684,7 @@ export const enUS: Record<string, string> = {
   'public.avgMem': 'Avg memory',
   'public.diskUsage': 'Disk usage',
   'public.netRate': 'Net rate',
+  'public.netRatePartial': 'Some node rates unavailable',
   'public.swap': 'Swap',
   'public.traffic': 'TFC',
   'public.trafficOverview': 'Traffic overview',

@@ -326,8 +326,8 @@ export interface MetricRow {
   ts: number;
   cpu?: number;
   mem_pct?: number;
-  net_rx_rate?: number;
-  net_tx_rate?: number;
+  net_rx_rate?: number | null;
+  net_tx_rate?: number | null;
   net_rx_month?: number;
   net_tx_month?: number;
   load1?: number;

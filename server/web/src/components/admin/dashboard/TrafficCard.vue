@@ -11,6 +11,8 @@ defineProps<{
   txMonth: string;
   rxRate: string;
   txRate: string;
+  /** 部分节点缺少速率时的提示 */
+  rateNotice?: string;
   /** 配额使用率（0-100）；无配额时传 null */
   quotaPct: number | null;
   quotaText?: string;
@@ -40,6 +42,7 @@ function quotaBar(pct: number) {
         <span class="text-secondary">{{ t('dashboard.liveRate') }}</span>
         <span class="font-semibold tabular-nums text-slate-200">{{ rxRate }} / {{ txRate }}</span>
       </div>
+      <p v-if="rateNotice" class="text-[11px] text-amber-400">{{ rateNotice }}</p>
       <div v-if="quotaPct != null" class="space-y-1 pt-0.5">
         <div class="flex items-center justify-between gap-2 text-[11px] text-secondary">
           <span>{{ t('dashboard.quotaUsage') }}</span>

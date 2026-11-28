@@ -8,7 +8,7 @@ export function formatBytes(bytes: number | undefined, decimals = 2): string {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
 }
 
-export function formatBitsPerSecond(bps: number | undefined, decimals = 2): string {
+export function formatBitsPerSecond(bps: number | null | undefined, decimals = 2): string {
   if (bps === undefined || bps === null || Number.isNaN(bps)) return '-';
   if (bps === 0) return '0 bps';
   const k = 1000;

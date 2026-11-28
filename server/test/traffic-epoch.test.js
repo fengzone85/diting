@@ -36,6 +36,14 @@ test('S1 validate：net_epoch 恒返回字符串，字符集外归空，超长�
   assert.strictEqual(validateReport({ net_epoch: 'ab/{guid}' }).net_epoch, '', '花括号不得放行');
   assert.strictEqual(validateReport({ net_epoch: 'a'.repeat(81) }).net_epoch, '');
   assert.strictEqual(validateReport({ net_epoch: 12345 }).net_epoch, '', '非字符串归空');
+  // F1：Windows boot 段是 w<开机秒>，必须原样存活，否则 epoch 永远落空、重启补账失效。
+  assert.strictEqual(
+    validateReport({ net_epoch: 'w1795532160/9d48923c27a0c27f' }).net_epoch,
+    'w1795532160/9d48923c27a0c27f',
+    'Windows w<开机秒>/digest 必须存活',
+  );
+  assert.strictEqual(validateReport({ net_epoch: 'w1795532160/9d48923c27a0c27f{}' }).net_epoch, '', 'w 前缀不放宽其余非法字符');
+  assert.strictEqual(validateReport({ net_epoch: 'W1795532160/abc' }).net_epoch, '', '仅放行小写 w');
 });
 
 test('S1 epoch 不变：正常累加 delta；接口集变化只对齐基线；之后继续累加', () => {

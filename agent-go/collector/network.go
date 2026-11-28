@@ -4,6 +4,7 @@ package collector
 
 import (
 	"bufio"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -25,18 +26,19 @@ var tunnelIfaceTypes = map[string]bool{
 //	eth0: 12345 0 0 0 0 0 0 0 67890 0 0 0 0 0 0 0
 //
 // col1 = 接收字节，col9 = 发送字节。
-func readNetDev() (map[string]netSample, []string) {
-	f, err := os.Open("/proc/net/dev")
+func readNetDev(path string) (map[string]netSample, []string, error) {
+	f, err := os.Open(path)
 	if err != nil {
-		return nil, nil
+		return nil, nil, err
 	}
 	defer f.Close()
 
 	out := make(map[string]netSample)
 	var order []string
 	scanner := bufio.NewScanner(f)
-	scanner.Scan() // 跳过 "Inter-|   Receive"
-	scanner.Scan() // 跳过 " face |bytes"
+	if !scanner.Scan() || !scanner.Scan() {
+		return nil, nil, scanner.Err()
+	}
 	for scanner.Scan() {
 		line := scanner.Text()
 		idx := strings.Index(line, ":")
@@ -64,7 +66,7 @@ func readNetDev() (map[string]netSample, []string) {
 		}
 		out[name] = netSample{rx: r, tx: t}
 	}
-	return out, order
+	return out, order, scanner.Err()
 }
 
 // countedElsewhere 判断该接口的字节是否已经在另一个接口上被内核记过：
@@ -115,10 +117,17 @@ func countedElsewhere(name string) bool {
 }
 
 // netTotals 汇总参与计数的接口字节，并返回被计入的接口名集合（供 ifaceEpoch）。
-func netTotals(opts NetIfaceOptions) (rx, tx uint64, names []string) {
-	dev, order := readNetDev()
+func netTotals(opts NetIfaceOptions) (rx, tx uint64, names []string, err error) {
+	return netTotalsAt("/proc/net/dev", opts)
+}
+
+func netTotalsAt(path string, opts NetIfaceOptions) (rx, tx uint64, names []string, err error) {
+	dev, order, err := readNetDev(path)
+	if err != nil {
+		return 0, 0, nil, err
+	}
 	if len(order) == 0 {
-		return 0, 0, nil
+		return 0, 0, nil, errors.New("no interface data")
 	}
 	names = selectIfaces(order, opts, countedElsewhere)
 	for _, name := range names {
@@ -126,5 +135,5 @@ func netTotals(opts NetIfaceOptions) (rx, tx uint64, names []string) {
 		rx += s.rx
 		tx += s.tx
 	}
-	return rx, tx, names
+	return rx, tx, names, nil
 }

@@ -192,6 +192,10 @@ function detailEdge(db, spec, { agentId, since, until, direction }) {
 function replaceEdge(rows, edge, which) {
   if (!edge) return rows;
   if (!rows.length) return [edge];
+  // 单桶时首末点是不同明细行，不能共用唯一的数组槽位互相覆盖。
+  if (rows.length === 1 && rows[0].ts !== edge.ts) {
+    return which === 'first' ? [edge, rows[0]] : [rows[0], edge];
+  }
   // 去掉同桶的桶值，再放入明细行；保证 ts 单调
   const idx = which === 'first' ? 0 : rows.length - 1;
   const out = rows.slice();
@@ -204,13 +208,14 @@ function replaceEdge(rows, edge, which) {
 // 单节点首末点覆盖：首沿在明细段才覆盖（否则保留小时均值，属固有精度损失）。
 function applyEdges(rows, db, spec, opts) {
   const { agentId, since, until, bucket } = opts;
+  const firstBucketTs = rows.length ? rows[0].ts : since;
   let out = rows;
   const last = detailEdge(db, spec, { agentId, since, until: until == null ? null : Number(until), direction: 'last' });
   out = replaceEdge(out, last, 'last');
-  // 首点只在「明细首行落在首桶内」时覆盖：否则行来自窗口中部（其前的小时已折叠），
+  // 首点只在「明细首行落在首个输出桶内」时覆盖；否则之前已有更早的小时数据，
   // 直接覆盖会把中部数值挪到序列头，污染图表与磁盘耗尽外推。
   const first = detailEdge(db, spec, { agentId, since, until: until == null ? null : Number(until), direction: 'first' });
-  if (first && first.ts < since + bucket) out = replaceEdge(out, first, 'first');
+  if (first && first.ts < firstBucketTs + bucket) out = replaceEdge(out, first, 'first');
   return out;
 }
 
@@ -230,9 +235,10 @@ function applyEdgesAll(rows, db, spec, opts) {
   }
   for (const id of agents) {
     let list = byAgent.get(id) || [];
+    const firstBucketTs = list.length ? list[0].ts : since;
     list = replaceEdge(list, detailEdge(db, spec, { agentId: id, since, until: until == null ? null : Number(until), direction: 'last' }), 'last');
     const first = detailEdge(db, spec, { agentId: id, since, until: until == null ? null : Number(until), direction: 'first' });
-    if (first && first.ts < since + bucket) list = replaceEdge(list, first, 'first');
+    if (first && first.ts < firstBucketTs + bucket) list = replaceEdge(list, first, 'first');
     byAgent.set(id, list);
   }
   return [...byAgent.values()].flat().sort((a, b) => (a.agent_id < b.agent_id ? -1 : a.agent_id > b.agent_id ? 1 : a.ts - b.ts));

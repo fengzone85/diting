@@ -3,6 +3,7 @@
 package collector
 
 import (
+	"log"
 	"os"
 	"strconv"
 	"strings"
@@ -24,12 +25,12 @@ func rateFromCounter(cur, prev uint64, dtSeconds float64) float64 {
 // linuxCollector 是 Linux 平台的采集器实现。
 // 内部持有前次样本（CPU/网络/磁盘 IO），用于算差值。
 type linuxCollector struct {
-	diskPath     string
-	netOpts      NetIfaceOptions
-	prevCPU      cpuSample
-	prevNet      *netSample
-	prevNetTime  time.Time
-	prevDiskIO   *diskIOSample
+	diskPath       string
+	netOpts        NetIfaceOptions
+	prevCPU        cpuSample
+	prevNet        *netSample
+	prevNetTime    time.Time
+	prevDiskIO     *diskIOSample
 	prevDiskIOTime time.Time
 }
 
@@ -96,15 +97,25 @@ func (c *linuxCollector) Collect() (*Metrics, error) {
 	procCount := processCount()
 
 	// 网络（S1：过滤后再累加；同时记录参与计数的接口集指纹）
-	rx, tx, netIfaces := netTotals(c.netOpts)
+	rx, tx, netIfaces, err := netTotals(c.netOpts)
+	netOK := err == nil
+	var netValid *bool
+	if err != nil {
+		invalid := false
+		netValid = &invalid
+		log.Printf("[warn] netTotals: %v（本轮网络指标降级为空）", err)
+		rx, tx, netIfaces = 0, 0, nil
+	}
 	var rxRate, txRate float64
-	if c.prevNet != nil && !c.prevNetTime.IsZero() {
+	if netOK && c.prevNet != nil && !c.prevNetTime.IsZero() {
 		dt := now.Sub(c.prevNetTime).Seconds()
 		rxRate = rateFromCounter(rx, c.prevNet.rx, dt)
 		txRate = rateFromCounter(tx, c.prevNet.tx, dt)
 	}
-	c.prevNet = &netSample{rx, tx}
-	c.prevNetTime = now
+	if netOK {
+		c.prevNet = &netSample{rx, tx}
+		c.prevNetTime = now
+	}
 
 	// 磁盘 IO
 	//
@@ -124,34 +135,40 @@ func (c *linuxCollector) Collect() (*Metrics, error) {
 	// hostname（os.Getenv 不可靠，用系统调用）
 	hostname, _ := os.Hostname()
 
+	epoch := ""
+	if netOK {
+		epoch = ifaceEpoch(bootID(), netIfaces)
+	}
+
 	return &Metrics{
-		Hostname: hostname,
-		OS:       osName(),
-		Uptime:   uptime,
-		CPU:      round2(cpu),
-		MemUsed:  uint64(memUsed),
-		MemTotal: uint64(memTotal),
-		MemPct:   round2(memPct),
-		DiskUsed: diskUsed,
-		DiskTotal: diskTotal,
-		DiskPct:  round2(diskPct),
-		Load1:    l1,
-		Load5:    l5,
-		Load15:   l15,
-		Cores:    cpuCores(),
-		Temp:     temp,
+		Hostname:     hostname,
+		OS:           osName(),
+		Uptime:       uptime,
+		CPU:          round2(cpu),
+		MemUsed:      uint64(memUsed),
+		MemTotal:     uint64(memTotal),
+		MemPct:       round2(memPct),
+		DiskUsed:     diskUsed,
+		DiskTotal:    diskTotal,
+		DiskPct:      round2(diskPct),
+		Load1:        l1,
+		Load5:        l5,
+		Load15:       l15,
+		Cores:        cpuCores(),
+		Temp:         temp,
 		ProcessCount: procCount,
-		SwapUsed:  uint64(swapUsed),
-		SwapTotal: uint64(swapTotal),
-		SwapPct:   round2(swapPct),
-		NetRxRate: rxRate,
-		NetTxRate: txRate,
-		NetRx:     rx,
-		NetTx:     tx,
-		NetEpoch:  ifaceEpoch(bootID(), netIfaces),
-		DiskRRate: diskRRate,
-		DiskWRate: diskWRate,
-		Disks:     disks,
+		SwapUsed:     uint64(swapUsed),
+		SwapTotal:    uint64(swapTotal),
+		SwapPct:      round2(swapPct),
+		NetRxRate:    rxRate,
+		NetTxRate:    txRate,
+		NetValid:     netValid,
+		NetRx:        rx,
+		NetTx:        tx,
+		NetEpoch:     epoch,
+		DiskRRate:    diskRRate,
+		DiskWRate:    diskWRate,
+		Disks:        disks,
 	}, nil
 }
 

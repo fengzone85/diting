@@ -104,10 +104,17 @@ function sanitizeCssBlocks(css, depth) {
 // Report payload validation. Rejects malformed/implausible data.
 const validateReport = (b) => {
   if (typeof b !== 'object' || b === null) return null;
+  const netValid = b.net_valid === false;
+  const metrics = validateMetricPayload(b);
+  if (netValid) {
+    metrics.net_rx_rate = null;
+    metrics.net_tx_rate = null;
+  }
   return {
     // metrics 指标列（cpu/mem/disk/load/net/uptime/temp/swap/进程数/间隔）的裁剪区间
     // 由 metric-schema.js 统一定义，避免上报校验与建表列维护两套数字。
-    ...validateMetricPayload(b),
+    ...metrics,
+    net_valid: !netValid,
     // CPU 核数（§9 T18）：1–1024 的整数；非法或缺省 → 0（"未上报"，不可当 1 用）
     cores: Math.floor(num(b.cores, 1, 1024) || 0),
     // P1 流量口径：绝对计数器与重置日仅 Go 端上报；缺字段=null（legacy），超限=null（退回 legacy 透传）。
@@ -119,9 +126,11 @@ const validateReport = (b) => {
     //   - '' !== undefined 又会让老 agent 每报都进异常分支（永不累加）。
     // 字符集刻意不含 {}：Windows GUID 在 agent 侧拼 bootID 前已 Trim 花括号，
     // 放宽会让同一台机器带/不带花括号产生两个 epoch、周期性触发基线对齐。
+    // 字母仅放行小写 w：Windows 去 MachineGuid 后 boot 段是 w<开机秒>（bootid_windows.go），
+    // 不放行会让 epoch 永远归空、unseenBoot/epochChanged 在 Windows 上失效。
     net_epoch: (() => {
       const s = str(b.net_epoch, 80);
-      return /^[0-9a-fA-F@/_-]*$/.test(s) ? s : '';
+      return /^[0-9a-fA-Fw@/_-]*$/.test(s) ? s : '';
     })(),
     // V.1 构建元信息（agent_meta，可选）。缺失即全空 = 「未知」，绝不因缺字段拒绝上报。
     // 三个字段各自严格清洗：sha 必须 7–40 hex（防注入进后续 URL/脚本拼接）、

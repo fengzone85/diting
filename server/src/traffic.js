@@ -85,6 +85,14 @@ const bootPartOf = (epoch) => String(epoch || '').split('/')[0];
 // 输入 state 会被原地更新；report 为 validateReport 之后的对象（net_rx/net_tx/month_rotate 可空）。
 // 返回 { has_counter, used_rx, used_tx }；调用方负责把 used_* 回写到 metrics.net_*_month。
 function accumulate(state, agent, report, nowMs, tzOffsetHours = 0) {
+  if (report && report.net_valid === false) {
+    return {
+      has_counter: true,
+      used_rx: state.used_rx,
+      used_tx: state.used_tx,
+      state_changed: false,
+    };
+  }
   const out = { has_counter: hasCounter(report), used_rx: 0, used_tx: 0 };
   if (!out.has_counter) {
     state.used_rx = clampCounter(report.net_rx_month ?? 0);

@@ -2,10 +2,12 @@
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { adminApi } from '../../services/adminApi';
+import type { MetricRow } from '../../services/adminApi';
 import { useAdmin, loadAdmin, setAutoRefreshPaused } from '../../composables/useAdmin';
 import { t } from '../../composables/useI18n';
 import { apiErrorMessage } from '../../utils/apiError';
 import { isOlderVersion } from '../../utils/version';
+import { combinedNetworkRate } from '../../utils/trafficRates';
 import { publicApi } from '../../services/publicApi';
 import { BILLING_CYCLES, CURRENCIES } from '../../utils/billing';
 import type { Agent, InstallCommands, ModifyCommands, ChartPoint, HardwareOptions } from '../../services/types';
@@ -225,17 +227,19 @@ const memTrend = ref<ChartPoint[]>([]);
 const netTrend = ref<ChartPoint[]>([]);
 const chartError = ref('');
 
-function toPoints(rows: { ts: number; cpu?: number; mem_pct?: number; net_rx_rate?: number; net_tx_rate?: number }[]): void {
+function toPoints(rows: MetricRow[]): void {
   cpuTrend.value = rows.map((r) => ({ t: r.ts, v: r.cpu ?? 0 }));
   memTrend.value = rows.map((r) => ({ t: r.ts, v: r.mem_pct ?? 0 }));
-  netTrend.value = rows.map((r) => ({ t: r.ts, v: ((r.net_rx_rate || 0) + (r.net_tx_rate || 0)) / 1024 / 1024 }));
+  netTrend.value = rows.map((r) => {
+    const rate = combinedNetworkRate(r);
+    return { t: r.ts, v: rate == null ? null : rate / 1024 / 1024 };
+  });
 }
 
 async function loadMetrics() {
   chartError.value = '';
   try {
-    const rows = await adminApi.metrics(agentId.value, chartRange.value);
-    toPoints(rows as { ts: number; cpu?: number; mem_pct?: number; net_rx_rate?: number; net_tx_rate?: number }[]);
+    toPoints(await adminApi.metrics(agentId.value, chartRange.value));
   } catch (e) {
     chartError.value = t('agent.trendFailed', { msg: (e as Error).message || t('common.unknownError') });
   }

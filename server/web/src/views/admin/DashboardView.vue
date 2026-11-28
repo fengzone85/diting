@@ -18,6 +18,7 @@ import { useI18n } from '../../composables/useI18n';
 import { adminApi } from '../../services/adminApi';
 import type { Agent, Billing, BillingSummary, ChartPoint, DashboardLayoutItem } from '../../services/types';
 import { formatBytes, formatDuration, formatPercent } from '../../utils/format';
+import { aggregateNetworkRates } from '../../utils/trafficRates';
 
 const admin = useAdmin();
 const app = useApp();
@@ -54,7 +55,8 @@ function parseProbes(raw: Agent['probes']): Record<string, { ms?: number; loss?:
   }
 }
 
-function fmtRate(n: number): string {
+function fmtRate(n: number | null): string {
+  if (n == null) return '-';
   if (!Number.isFinite(n) || n <= 0) return '0 B/s';
   const u = ['B', 'KB', 'MB', 'GB', 'TB'];
   let v = n;
@@ -133,10 +135,11 @@ const widgets = computed<DashboardWidgetDef[]>(() => {
     });
 
   // 流量
-  const rxMonth = sum((a) => a.net_rx_month || 0);
-  const txMonth = sum((a) => a.net_tx_month || 0);
-  const rxRate = sum((a) => a.net_rx_rate || 0);
-  const txRate = sum((a) => a.net_tx_rate || 0);
+  const rxMonth = sum((a) => a.latest?.net_rx_month || a.net_rx_month || 0);
+  const txMonth = sum((a) => a.latest?.net_tx_month || a.net_tx_month || 0);
+  const rates = aggregateNetworkRates(ags.map(a => a.latest || a));
+  const rxRate = rates.rx;
+  const txRate = rates.tx;
   const quotaBytes = sum((a) => (a.monthly_quota_gb || 0) * 1024 ** 3);
   const usedBytes = rxMonth + txMonth;
   const quotaPct = quotaBytes > 0 ? clampPct((usedBytes / quotaBytes) * 100) : null;
@@ -254,6 +257,7 @@ const widgets = computed<DashboardWidgetDef[]>(() => {
         txMonth: formatBytes(txMonth),
         rxRate: fmtRate(rxRate),
         txRate: fmtRate(txRate),
+        rateNotice: rates.incomplete ? t('public.netRatePartial') : undefined,
         quotaPct,
         quotaText: quotaBytes > 0 ? `${formatBytes(usedBytes)} / ${formatBytes(quotaBytes)}` : undefined,
       },

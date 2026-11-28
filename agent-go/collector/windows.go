@@ -209,9 +209,12 @@ func (c *windowsCollector) Collect() (*Metrics, error) {
 	// 网络：非 loopback 接口求和（GetIfEntry2，64 位计数）；S1 起同时返回接口集供 epoch
 	rx, tx, netIfaces, err := winNetTotals(c.netOpts)
 	netOK := err == nil
+	var netValid *bool
 	if err != nil {
+		invalid := false
+		netValid = &invalid
 		// P2-4：网络读取失败不中断整轮采集——本轮网络段降级（计数器/速率为零值、
-		// epoch 置空；计数器归零走服务端既有重置修正，不伪造速率），CPU/内存/磁盘
+		// epoch 置空；服务端按 net_valid=false 跳过流量基线，不伪造速率），CPU/内存/磁盘
 		// 照常上报；错误记日志便于排障。
 		log.Printf("[warn] winNetTotals: %v（本轮网络指标降级为空）", err)
 		rx, tx, netIfaces = 0, 0, nil
@@ -253,9 +256,9 @@ func (c *windowsCollector) Collect() (*Metrics, error) {
 		MemTotal: memTotal,
 		MemPct:   memPct,
 		// 顶层盘 = 全部固定盘求和（对齐 Python win_collector.py:218-238）
-		DiskUsed: diskUsed,
+		DiskUsed:  diskUsed,
 		DiskTotal: diskTotal,
-		DiskPct:  diskPct,
+		DiskPct:   diskPct,
 		// Windows 无负载概念；0.0 = 未采集。红线：禁止进程数近似（M-1）。
 		Load1:  0.0,
 		Load5:  0.0,
@@ -263,17 +266,18 @@ func (c *windowsCollector) Collect() (*Metrics, error) {
 		Cores:  runtime.NumCPU(),
 		// 温度：PDH \Thermal Zone Information（Win10 1803+ 且有 ACPI 热区的机器
 		// 才有此计数集）；无热区/无数据保持 nil——有值就报，绝不造假。
-		Temp:   temp,
+		Temp: temp,
 		// 进程总数（PDH \System\Processes；仅计数，无任何进程明细）
 		ProcessCount: processCount,
-		SwapUsed:  swapUsed,
-		SwapTotal: swapTotal,
-		SwapPct:   swapPct,
-		NetRxRate: rxRate,
-		NetTxRate: txRate,
-		NetRx:     rx,
-		NetTx:     tx,
-		NetEpoch:  epoch,
+		SwapUsed:     swapUsed,
+		SwapTotal:    swapTotal,
+		SwapPct:      swapPct,
+		NetRxRate:    rxRate,
+		NetTxRate:    txRate,
+		NetValid:     netValid,
+		NetRx:        rx,
+		NetTx:        tx,
+		NetEpoch:     epoch,
 		// 磁盘 IO 速率：pdh.dll 直调 \PhysicalDisk(_Total)\Disk Read|Write
 		// Bytes/sec（零依赖，恢复 Python psutil.disk_io_counters 既有能力；
 		// 2026-10-12 修订 M2 时的"不抄 PDH"决策——彼时误判为采集面扩张）。

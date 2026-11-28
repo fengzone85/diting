@@ -106,6 +106,34 @@ test('S2 折叠：AVG/MAX/小时末行/n 正确', () => {
   assert.strictEqual(other.probes_hour, null, '无 probes 的 agent 不写 probes_hour');
 });
 
+test('网络速率折叠：全 NULL 保持 NULL，混合样本按有效值求均值', () => {
+  const id = seedAgent('rollup-net-null');
+  const h0 = rollup.hourStart(Date.now() - 10 * 3600 * 1000);
+  metric(id, h0 + 5 * MIN, { net_rx_rate: null, net_tx_rate: null });
+  metric(id, h0 + 10 * MIN, { net_rx_rate: null, net_tx_rate: null });
+  rollup.foldHour(h0);
+  const empty = db.db.prepare('SELECT * FROM metrics_hour WHERE agent_id=? AND hour_ts=?').get(id, h0);
+  assert.strictEqual(empty.net_rx_rate_avg, null);
+  assert.strictEqual(empty.net_rx_rate_max, null);
+  assert.strictEqual(empty.net_tx_rate_avg, null);
+  assert.strictEqual(empty.net_tx_rate_max, null);
+
+  const mixed = seedAgent('rollup-net-mixed');
+  metric(mixed, h0 + 5 * MIN, { net_rx_rate: 100, net_tx_rate: 50 });
+  metric(mixed, h0 + 10 * MIN, { net_rx_rate: null, net_tx_rate: null });
+  metric(mixed, h0 + 15 * MIN, { net_rx_rate: 0, net_tx_rate: 0 });
+  rollup.foldHour(h0);
+  const row = db.db.prepare('SELECT * FROM metrics_hour WHERE agent_id=? AND hour_ts=?').get(mixed, h0);
+  assert.strictEqual(row.net_rx_rate_avg, 50);
+  assert.strictEqual(row.net_rx_rate_max, 100);
+  assert.strictEqual(row.net_tx_rate_avg, 25);
+  assert.strictEqual(row.net_tx_rate_max, 50);
+
+  db.db.prepare('DELETE FROM metrics_hour WHERE agent_id IN (?, ?)').run(id, mixed);
+  db.db.prepare('DELETE FROM metrics WHERE agent_id IN (?, ?)').run(id, mixed);
+  db.db.prepare('DELETE FROM agents WHERE id IN (?, ?)').run(id, mixed);
+});
+
 test('S2 probes 折叠：null 样本不计均值，n/n_ms/n_loss/n_ok/cert_min/type 正确', () => {
   const id = seedAgent('rollup-probes');
   const probes1 = {

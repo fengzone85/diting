@@ -77,10 +77,23 @@ func TestParseIfaceOnly(t *testing.T) {
 	}
 }
 
+func TestNetTotalsFailure(t *testing.T) {
+	rx, tx, names, err := netTotalsAt("/does-not-exist/proc/net/dev", NetIfaceOptions{Filter: true})
+	if err == nil {
+		t.Fatal("missing /proc/net/dev must return an error")
+	}
+	if rx != 0 || tx != 0 || len(names) != 0 {
+		t.Fatalf("failed read returned partial data: rx=%d tx=%d names=%v", rx, tx, names)
+	}
+}
+
 // TestNetTotalsLinuxShape 冒烟：真实 /proc/net/dev 下过滤结果不含 lo/docker/veth，
 // 且接口名集合非空、epoch 已生成（不依赖固定网卡名，容器/真机都能跑）。
 func TestNetTotalsLinuxShape(t *testing.T) {
-	rx, tx, names := netTotals(NetIfaceOptions{Filter: true})
+	rx, tx, names, err := netTotalsAt("/proc/net/dev", NetIfaceOptions{Filter: true})
+	if err != nil {
+		t.Fatalf("netTotalsAt: %v", err)
+	}
 	if len(names) == 0 {
 		t.Skip("no countable interface in this environment")
 	}

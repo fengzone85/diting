@@ -174,18 +174,22 @@ function queryMetrics({ metric_keys = [], entity_ids = [], entity_id, hours = 1,
       // 该字段在所有采样行上均无有效值（如缺温度传感器）→ 不生成全 0 的假曲线
       const hasValue = rows.some(r => r[field] != null);
       if (!hasValue) continue;
+      const points = rows
+        .filter(r => getValue(r, key) != null)
+        .map(r => ({
+          time: new Date(r.ts).toISOString(),
+          value: Number(getValue(r, key)),
+          count: 1
+        }));
+      if (!points.length) continue;
       series.push({
         metric_key: METRIC_KEY_TO_KOMARI[key] || key,
         entity_id: entityId,
         unit: def.unit,
         retention_days: def.retention_days,
         downsampled,
-        count: rows.length,
-        points: rows.map(r => ({
-          time: new Date(r.ts).toISOString(),
-          value: Number(getValue(r, key)) || 0,
-          count: 1
-        }))
+        count: points.length,
+        points
       });
     }
   }

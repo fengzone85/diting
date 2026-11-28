@@ -103,6 +103,14 @@ test('/report 在硬限时仍 200、metrics 不增，且实时状态继续；清
     assert.ok(st, '流量状态应继续写入');
     assert.strictEqual(st.used_rx, 100);
 
+    const invalid = await request(app).post('/api/report').set(auth).set('X-Forwarded-Proto', 'https')
+      .send(Object.assign({}, base, { net_valid: false, net_rx: 0, net_tx: 0, net_epoch: '' }));
+    assert.strictEqual(invalid.status, 200, '硬限下无效轮仍须 200');
+    assert.strictEqual(db.db.prepare('SELECT COUNT(*) AS n FROM metrics WHERE agent_id=?').get(a.id).n, before);
+    db.flushTraffic();
+    assert.deepStrictEqual(db.db.prepare('SELECT * FROM traffic_state WHERE agent_id=?').get(a.id), st,
+      '硬限下无效轮也不得推进流量状态');
+
     const un = await request(app).post('/api/admin/capacity/cleanup');
     assert.strictEqual(un.status, 401, '未鉴权应 401');
 

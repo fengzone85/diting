@@ -12,6 +12,7 @@ import { useApp, cardSchemeKeys, customTag } from '../composables/useApp';
 import { useDisplayCurrency } from '../composables/useDisplayCurrency';
 import { useI18n } from '../composables/useI18n';
 import type { Agent } from '../services/types';
+import { aggregateNetworkRates } from '../utils/trafficRates';
 import {
   GridFour, ListTwo, LayoutOne, LayoutFour, ApplicationMenu, GridTwo, Search,
   Star, Server, Wifi, SpeedOne, Time, Wallet,
@@ -101,20 +102,21 @@ const overviewCards = computed(() => {
   const highLoad = ags.filter((a) => (a.cpu_percent ?? a.cpu ?? 0) >= 80).length;
   const totalRx = sum((a) => a.net_rx_month || 0);
   const totalTx = sum((a) => a.net_tx_month || 0);
-  // 总即时流量：所有节点当前实时速率，下行/上行分开统计
-  const totalRxRate = sum((a) => a.net_rx_rate || 0);
-  const totalTxRate = sum((a) => a.net_tx_rate || 0);
+  // 总即时流量：只累计已测速率；某方向完全无数据时保持未知（null）。
+  const rates = aggregateNetworkRates(ags);
+  const totalRxRate = rates.rx;
+  const totalTxRate = rates.tx;
   // 紧凑速率文案（无空格、单位缩写）：如 "1.2M/s"、"340K/s"、"0B/s"
-  const rateText = (n: number) => `${fmtRateCompact(n)}/s`;
+  const rateText = (n: number | null) => n == null ? '-' : `${fmtRateCompact(n)}/s`;
   // 实时速率卡（2026-10-21 用户指定）：上行主行 + 下行副行，与「流量概览」的上下顺序一致。
   // official 方案的「实时速率」与 traffic 方案的「实时速率」共用同一份数据。
   const liveTraffic = {
     value: `↑${rateText(totalTxRate)}`,
-    sub: `↓${rateText(totalRxRate)}`,
+    sub: `↓${rateText(totalRxRate)}${rates.incomplete ? ` · ${t('public.netRatePartial')}` : ''}`,
     compact: true,
     spread: true,
     // 数值大的一行加粗：下行速率更大时副行加粗
-    boldSub: totalRxRate > totalTxRate,
+    boldSub: (totalRxRate ?? 0) > (totalTxRate ?? 0),
     variant: 'default' as const,
   };
   // 流量配额（finance 方案）：各节点月配额汇总 vs 本月已用流量（下行+上行）
