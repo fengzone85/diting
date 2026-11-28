@@ -17,6 +17,7 @@
 const https = require('https');
 const http = require('http');
 const dns = require('dns');
+const net = require('net');
 const { URL } = require('url');
 const { SYSTEM_PROMPT, buildUserMessage } = require('./prompt');
 const { normalizeIpLiteral } = require('../util');
@@ -35,7 +36,7 @@ function isDangerousIP(ip) {
   // P1-3：先归一化——URL 字面量可能是 [::ffff:169.254.169.254]/[::ffff:a9fe:a9fe]
   // 带括号/十六进制形，DNS 结果可能是 ::ffff:a9fe:a9fe；不归一化前缀匹配全部落空。
   const norm = normalizeIpLiteral(ip);
-  if (!norm) return false;
+  if (!norm || net.isIP(norm) === 0) return true;
   // 精确匹配已知云元数据地址
   if (IMDS_BLOCKED.has(norm)) return true;
   // IPv4 link-local 全段拦截（169.254.0.0/16），含所有云厂商的 IMDS
@@ -53,6 +54,9 @@ async function checkBaseUrl(urlStr) {
   let urlObj;
   try { urlObj = new URL(urlStr); }
   catch { throw new AiError('无效的 base_url：' + urlStr, { retryable: false }); }
+  if (urlObj.protocol !== 'http:' && urlObj.protocol !== 'https:') {
+    throw new AiError('base_url 仅支持 http/https', { retryable: false });
+  }
 
   const hostname = urlObj.hostname;
 
@@ -65,28 +69,23 @@ async function checkBaseUrl(urlStr) {
     return null;
   }
 
-  // DNS 解析域名 → 逐个校验解析结果，返回首个可用 IP 供 httpRequest 绑定（防 DNS rebinding）
+  // 系统 lookup 同时覆盖 DNS 与 hosts；全部候选地址校验后再钉住首个 IPv4（或 IPv6）。
+  // 解析失败/空结果必须 fail-closed，禁止回退到 httpRequest 的未校验二次解析。
   try {
-    const v4 = await dns.promises.resolve4(hostname).catch(() => []);
-    for (const addr of v4) {
-      if (isDangerousIP(addr)) {
-        throw new AiError(`禁止访问云元数据地址：${hostname} → ${addr}`, { retryable: false });
+    const addresses = await dns.promises.lookup(hostname, { all: true, verbatim: true });
+    if (!Array.isArray(addresses) || addresses.length === 0) {
+      throw new AiError(`base_url 域名解析结果为空：${hostname}`, { retryable: false });
+    }
+    for (const { address } of addresses) {
+      if (isDangerousIP(address)) {
+        throw new AiError(`禁止访问云元数据地址：${hostname} → ${address}`, { retryable: false });
       }
     }
-    const v6 = await dns.promises.resolve6(hostname).catch(() => []);
-    for (const addr of v6) {
-      if (isDangerousIP(addr)) {
-        throw new AiError(`禁止访问云元数据地址：${hostname} → ${addr}`, { retryable: false });
-      }
-    }
-    // 返回已校验的 IP（优先 IPv4），httpRequest 将直连此 IP 跳过二次 DNS
-    if (v4.length) return { ip: v4[0], family: 4 };
-    if (v6.length) return { ip: v6[0], family: 6 };
-    return null;
+    const selected = addresses.find((a) => a.family === 4) || addresses[0];
+    return { ip: selected.address, family: selected.family };
   } catch (e) {
     if (e instanceof AiError) throw e;
-    // DNS 解析失败不阻塞（hosts 写死的域名等），信任管理员配置
-    return null;
+    throw new AiError(`base_url 域名解析失败：${hostname}`, { retryable: false });
   }
 }
 
@@ -253,4 +252,4 @@ function parseAnalysis(text) {
   }
 }
 
-module.exports = { analyze, parseAnalysis, checkBaseUrl, resolveApiKey, AiError };
+module.exports = { analyze, parseAnalysis, checkBaseUrl, resolveApiKey, AiError, _internal: { httpRequest, isDangerousIP } };
