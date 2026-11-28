@@ -233,7 +233,7 @@ function checkTestBaseline(tapFile) {
 }
 
 // ── H11 裸 SQL 收拢（F-5）───────────────────────────────────────────────
-// 白名单 = 数据访问层本身：db.js / 重查询 / 合并读 / 折叠 / 恢复审查的写豁免 / worker。
+// 白名单 = 数据访问层本身：db.js / db 领域工厂 / 重查询 / 合并读 / 折叠 / 恢复审查的写豁免 / worker。
 // migrations/ 是迁移引擎，天然需要 prepare；distribution.js 不豁免（F-3 后零例外）。
 const H11_ALLOW_FILES = new Set([
   'server/src/db.js',
@@ -243,7 +243,7 @@ const H11_ALLOW_FILES = new Set([
   'server/src/restore-audit.js',
   'server/src/dbworker.js',
 ]);
-const H11_ALLOW_PREFIXES = ['server/src/migrations/'];
+const H11_ALLOW_PREFIXES = ['server/src/migrations/', 'server/src/db/'];
 // 只认 SQL 形态：句柄名直连（db/sqlite/conn）或首参是字符串/模板字面量。
 // 这样 relay.prepare(key) 这类非 SQL 的 .prepare() 不会误报。
 const H11_SQL_PREPARE = /(?:\b(?:db|this\.db|sqlite|conn)\.prepare\s*\(|\.prepare\s*\(\s*['"`])/;

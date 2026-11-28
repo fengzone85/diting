@@ -8,9 +8,14 @@ const heavyQueries = require('./heavy-queries');
 const traffic = require('./traffic');
 const merge = require('./metrics-merge');
 const { runMigrations } = require('./migrations');
-// metrics 列定义单一事实源（建表列 / insertMetric / sparklines / 默认值均由此派生）。
+const createConfigStore = require('./db/config');
+const createArtifactsStore = require('./db/artifacts');
+const createThemesStore = require('./db/themes');
+const createAiReportsStore = require('./db/ai-reports');
+const createAuditStore = require('./db/audit');
+// metrics 列定义单一事实源（insertMetric / sparklines / 默认值均由此派生）。
 const {
-  CREATE_METRICS_SQL, INSERT_SQL, METRIC_DEFAULTS, SPARK_LEGACY_COLS_SQL, SPARK_COLS_SQL,
+  INSERT_SQL, METRIC_DEFAULTS, SPARK_LEGACY_COLS_SQL, SPARK_COLS_SQL,
 } = require('./metric-schema');
 
 // 数据库默认落盘位置：容器内若挂载了持久卷 /data（docker-compose 的 server-data），
@@ -38,291 +43,6 @@ try { db.pragma('auto_vacuum = INCREMENTAL'); } catch (e) {
 // which fails on some mounted/network filesystems (SQLITE_IOERR_SHMOPEN).
 // This app is single-writer, so the default rollback-journal mode is sufficient.
 
-db.exec(`
-CREATE TABLE IF NOT EXISTS agents (
-  id              TEXT PRIMARY KEY,
-  name            TEXT NOT NULL,
-  token_hash      TEXT NOT NULL,
-  merchant        TEXT DEFAULT '',
-  note            TEXT DEFAULT '',
-  expire_at       TEXT DEFAULT '',
-  monthly_quota_gb REAL DEFAULT 0,
-  os              TEXT DEFAULT '',
-  hostname        TEXT DEFAULT '',
-  created_at      INTEGER NOT NULL,
-  last_seen       INTEGER DEFAULT 0
-);
-
--- 列片段由 metric-schema.js 生成；与 001-baseline 共用，避免启动路径与迁移路径漂移。
-CREATE TABLE IF NOT EXISTS metrics (
-${CREATE_METRICS_SQL}
-  FOREIGN KEY(agent_id) REFERENCES agents(id) ON DELETE CASCADE
-);
-CREATE INDEX IF NOT EXISTS idx_metrics_agent_ts ON metrics(agent_id, ts);
--- 全量 sparklines 查询（WHERE ts>=? 无 agent_id 条件）需要单列 ts 索引，避免 7d 窗口全表扫描
-CREATE INDEX IF NOT EXISTS idx_metrics_ts ON metrics(ts);
-
--- 小时级历史（S2）：由 rollup 任务从 metrics 折叠而来，保留期 = RETENTION_DAYS。
--- 明细只保留 METRICS_DETAIL_DAYS（默认 7 天），长窗口查询走「小时行 + 明细行」合并读。
--- 刻意不声明 FOREIGN KEY：purgeDeletedAgents() 显式清理（S2.4 / F11 约定）。
-CREATE TABLE IF NOT EXISTS metrics_hour (
-  agent_id   TEXT NOT NULL,
-  hour_ts    INTEGER NOT NULL,
-  n          INTEGER NOT NULL,
-  cpu_avg REAL,          cpu_max REAL,
-  mem_pct_avg REAL,      mem_pct_max REAL,
-  mem_used_avg INTEGER,  mem_total_avg INTEGER,
-  disk_pct_avg REAL,     disk_pct_max REAL,
-  disk_used_avg INTEGER, disk_total_avg INTEGER,
-  load1_avg REAL,        load1_max REAL,
-  load5_avg REAL,        load15_avg REAL,
-  net_rx_rate_avg REAL,  net_rx_rate_max REAL,
-  net_tx_rate_avg REAL,  net_tx_rate_max REAL,
-  net_rx_month INTEGER,  net_tx_month INTEGER,
-  swap_pct_avg REAL,     swap_used_avg INTEGER, swap_total_avg INTEGER,
-  uptime_avg REAL,
-  temp_avg REAL,         temp_max REAL,
-  disk_r_rate_max REAL,  disk_w_rate_max REAL,
-  process_count_max INTEGER,
-  probes_hour TEXT,
-  PRIMARY KEY (agent_id, hour_ts)
-) WITHOUT ROWID;
-CREATE INDEX IF NOT EXISTS idx_metrics_hour_ts ON metrics_hour(hour_ts);
-
-CREATE TABLE IF NOT EXISTS alert_state (
-  agent_id   TEXT NOT NULL,
-  type       TEXT NOT NULL,
-  last_sent  INTEGER NOT NULL,
-  PRIMARY KEY(agent_id, type)
-);
-
--- 告警规则覆盖（S1/F1）：NULL = 继承上层（分组 > 全局）。
--- 刻意不声明 FOREIGN KEY：不是「级联不执行」（better-sqlite3 11.x 默认已开
--- PRAGMA foreign_keys=ON，metrics/traffic_state 的 CASCADE 实测真实生效），而是
--- 主动选择「删除语义显式、可审计」——不给级联静默带走数据的机会。
--- 本表无 FK，由 purgeDeletedAgents()（软删到期）在同一事务里显式清理。
-CREATE TABLE IF NOT EXISTS alert_overrides (
-  agent_id    TEXT PRIMARY KEY,
-  offline_sec INTEGER,
-  cpu_pct     REAL,
-  mem_pct     REAL,
-  disk_pct    REAL,
-  temp_c      REAL,
-  cooldown    INTEGER,
-  muted       INTEGER DEFAULT 0,
-  updated_at  INTEGER NOT NULL
-);
-
--- 在线时段（F7）：agents.last_seen 只有「最后一刻」，无法回答「过去 30 天在线率」。
--- 由 alerts.checkAgent 的在线判定派生（不改 agent 协议）：
---   ended_at IS NULL = 进行中；end_reason ∈ offline / pending / deleted / stale。
--- 同样刻意不声明 FOREIGN KEY：删除 agent 时由 deleteAgent() 同事务显式清理。
-CREATE TABLE IF NOT EXISTS online_sessions (
-  id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  agent_id   TEXT NOT NULL,
-  started_at INTEGER NOT NULL,
-  ended_at   INTEGER,
-  end_reason TEXT NOT NULL DEFAULT ''
-);
-CREATE INDEX IF NOT EXISTS idx_online_agent_start ON online_sessions(agent_id, started_at);
--- 同一 agent 最多一条进行中的 session：并发检查/崩溃重启时由唯一索引兜底，
--- 避免「两个 open session」把在线时长算成两倍。
-CREATE UNIQUE INDEX IF NOT EXISTS idx_online_agent_open
-  ON online_sessions(agent_id) WHERE ended_at IS NULL;
-
--- 分组级覆盖：grp 为 agents.grp 的取值（'' = 未分组/默认组）。
-CREATE TABLE IF NOT EXISTS alert_group_overrides (
-  grp         TEXT PRIMARY KEY,
-  offline_sec INTEGER,
-  cpu_pct     REAL,
-  mem_pct     REAL,
-  disk_pct    REAL,
-  temp_c      REAL,
-  cooldown    INTEGER,
-  muted       INTEGER DEFAULT 0,
-  updated_at  INTEGER NOT NULL
-);
-
--- S1/F2 通知渠道：type ∈ mail|telegram|webhook。
--- 内置 mail/telegram 的凭据仍存 admin_config.notify_config（单一事实源，避免双写漂移），
--- 本表只承载启用开关与展示名；webhook 的 URL/方法/头/模板存 config JSON。
-CREATE TABLE IF NOT EXISTS notify_channels (
-  id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  type       TEXT NOT NULL,
-  name       TEXT NOT NULL,
-  enabled    INTEGER DEFAULT 1,
-  config     TEXT NOT NULL DEFAULT '{}',
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL,
-  UNIQUE(type, name)
-);
-
--- S1/F2 通知组：events 为 JSON 数组（['*'] = 全部事件）；enabled 关闭后整组不投递。
-CREATE TABLE IF NOT EXISTS notify_groups (
-  id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  name       TEXT NOT NULL UNIQUE,
-  events     TEXT NOT NULL DEFAULT '[]',
-  enabled    INTEGER DEFAULT 1,
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
-);
-
--- 组与渠道多对多。刻意不声明外键（删除语义显式化；better-sqlite3 默认 FK=ON），删除时由函数显式清理。
-CREATE TABLE IF NOT EXISTS notify_group_channels (
-  group_id   INTEGER NOT NULL,
-  channel_id INTEGER NOT NULL,
-  PRIMARY KEY (group_id, channel_id)
-);
-CREATE INDEX IF NOT EXISTS idx_group_channels_channel ON notify_group_channels(channel_id);
-
--- S2/F5 API Token：明文只在创建时返回一次，库中仅存 SHA-256。
--- agent_ids：JSON 数组；'[]' = 全部节点（与 scope 组合收窄权限）。
-CREATE TABLE IF NOT EXISTS api_tokens (
-  id           TEXT PRIMARY KEY,
-  name         TEXT NOT NULL,
-  token_hash   TEXT NOT NULL,
-  scope        TEXT NOT NULL DEFAULT 'readonly',
-  agent_ids    TEXT NOT NULL DEFAULT '[]',
-  expires_at   INTEGER NOT NULL DEFAULT 0,
-  last_used_at INTEGER NOT NULL DEFAULT 0,
-  last_used_ip TEXT NOT NULL DEFAULT '',
-  created_at   INTEGER NOT NULL,
-  created_by   TEXT NOT NULL DEFAULT '',
-  revoked      INTEGER NOT NULL DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS idx_api_tokens_hash ON api_tokens(token_hash);
-
--- S5/F10 主题市场源：管理员可增删的 catalog 地址（config.Set("theme", ...) 的同构物）。
--- url 唯一保证幂等：同一地址重复添加不会产生第二条。enabled=0 的源不参与聚合。
-CREATE TABLE IF NOT EXISTS theme_market_sources (
-  id         TEXT PRIMARY KEY,            -- 'src_' + 12 hex
-  name       TEXT NOT NULL,
-  url        TEXT NOT NULL UNIQUE,
-  enabled    INTEGER NOT NULL DEFAULT 1,
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
-);
-
--- D 阶段：自定义受控端二进制 artifact（content-addressed 存储）。
--- 文件名完全由服务端按内容哈希生成（<sha256>.bin|.exe），**不使用任何用户输入** ⇒ 无路径穿越面；
--- sha256 唯一 ⇒ 同内容天然去重。
-CREATE TABLE IF NOT EXISTS agent_artifacts (
-  id          TEXT PRIMARY KEY,            -- 'art_' + 12 hex
-  sha256      TEXT NOT NULL UNIQUE,        -- 内容哈希
-  platform    TEXT NOT NULL,               -- linux-amd64 / windows-amd64 / ...
-  filename    TEXT NOT NULL,               -- 磁盘文件名
-  size        INTEGER NOT NULL,            -- 字节数
-  source_note TEXT NOT NULL DEFAULT '',    -- 管理员备注（如 "my fork build 2026-10-25"）
-  created_at  INTEGER NOT NULL
-);
-
--- D 阶段：分发包元信息（包体落盘，库中只存索引与有效期）。
--- 一次性下载 token 不入库（内存 Map，用后即焚）；过期包可按 expires_at 清理。
-CREATE TABLE IF NOT EXISTS agent_distributions (
-  pkg_id      TEXT PRIMARY KEY,            -- 'pkg_' + 16 hex
-  platform    TEXT NOT NULL,
-  source_kind TEXT NOT NULL,               -- artifact | release_url
-  source_ref  TEXT NOT NULL DEFAULT '',    -- artifact_id 或来源 URL（不含任何凭据）
-  sha256      TEXT NOT NULL DEFAULT '',    -- 包内二进制的 sha256（空 = 包内不含二进制）
-  filename    TEXT NOT NULL,               -- 磁盘文件名
-  size        INTEGER NOT NULL,
-  kind        TEXT NOT NULL,               -- tar.gz | zip
-  expires_at  INTEGER NOT NULL,
-  created_at  INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_agent_distributions_created ON agent_distributions(created_at DESC);
-
--- S2/F6 登录会话：cookie 内只带 sid，吊销状态以本表为准；
--- session_revoked_before 水位线保留为全局 kill switch。
--- 人用登录改造（r1/P0-2）：expires_at=会话到期（remember 长会话用；NULL=按旧 TTL 口径
--- 由 last_seen 决定）；remember=是否「受信任设备」长会话。prune 双条件见 pruneSessions。
-CREATE TABLE IF NOT EXISTS sessions (
-  id         TEXT PRIMARY KEY,
-  admin      TEXT NOT NULL DEFAULT 'admin',
-  ip         TEXT NOT NULL DEFAULT '',
-  ua         TEXT NOT NULL DEFAULT '',
-  created_at INTEGER NOT NULL,
-  last_seen  INTEGER NOT NULL,
-  revoked    INTEGER NOT NULL DEFAULT 0,
-  expires_at INTEGER,
-  remember   INTEGER NOT NULL DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS idx_sessions_last_seen ON sessions(last_seen);
-
--- 一次性恢复码（2FA 备份因子）：只存 sha256(规范形)，消费即删行；
--- 明文仅生成时回显一次，不落库。
-CREATE TABLE IF NOT EXISTS recovery_codes (
-  code_hash  TEXT PRIMARY KEY,
-  created_at INTEGER NOT NULL
-);
-
--- P1 流量口径累加器：小表，避免给 metrics 增加原始计数器列。
-CREATE TABLE IF NOT EXISTS traffic_state (
-  agent_id    TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE,
-  cycle_key   TEXT,
-  cycle_start INTEGER,
-  used_rx     INTEGER CHECK (used_rx BETWEEN 0 AND 9007199254740991),
-  used_tx     INTEGER CHECK (used_tx BETWEEN 0 AND 9007199254740991),
-  last_rx     INTEGER CHECK (last_rx BETWEEN 0 AND 9007199254740991),
-  last_tx     INTEGER CHECK (last_tx BETWEEN 0 AND 9007199254740991),
-  last_ts     INTEGER,
-  -- S1：受控端上报的接口集指纹（bootID/digest）。空 = 老 agent 或平台不支持。
-  epoch       TEXT DEFAULT '',
-  updated_at  INTEGER
-);
-
-CREATE TABLE IF NOT EXISTS admin_config (
-  key   TEXT PRIMARY KEY,
-  value TEXT
-);
-
-CREATE TABLE IF NOT EXISTS ai_reports (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
-  period        TEXT,
-  risk_level    TEXT,
-  summary       TEXT,
-  suggestion    TEXT,
-  report_json   TEXT,
-  prompt_version TEXT,
-  created_at    INTEGER NOT NULL,
-  prompt_tokens     INTEGER DEFAULT 0,
-  completion_tokens INTEGER DEFAULT 0,
-  total_tokens      INTEGER DEFAULT 0,
-  duration_ms       INTEGER DEFAULT 0,
-  degraded          INTEGER DEFAULT 0
-);
-
--- 单节点按需分析的历史（§8 T17）。每次「真实调用模型」成功后落一条，
--- 供弹窗展示「上次分析 X 分钟前」与历史列表；缓存命中不重复落库（避免历史被同一次结果刷屏）。
--- report_json 存该次返回的 payload 子集（analysis/usage），列表查询刻意不取该列。
-CREATE TABLE IF NOT EXISTS ai_node_reports (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
-  agent_id      TEXT NOT NULL,
-  period_hours  INTEGER NOT NULL,
-  status        TEXT,
-  risk_level    TEXT,
-  report_json   TEXT,
-  prompt_version TEXT,
-  created_at    INTEGER NOT NULL,
-  prompt_tokens     INTEGER DEFAULT 0,
-  completion_tokens INTEGER DEFAULT 0,
-  total_tokens      INTEGER DEFAULT 0,
-  duration_ms       INTEGER DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS idx_ai_node_reports_agent ON ai_node_reports(agent_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_ai_reports_created ON ai_reports(created_at);
-
-CREATE TABLE IF NOT EXISTS audit_logs (
-  id        INTEGER PRIMARY KEY AUTOINCREMENT,
-  ts        INTEGER NOT NULL,
-  admin     TEXT NOT NULL,
-  ip        TEXT DEFAULT '',
-  action    TEXT NOT NULL,
-  detail    TEXT DEFAULT '',
-  via       TEXT DEFAULT ''
-);
-CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_logs(ts);
-`);
 
 // ---- schema 迁移版本化（B 批）：001 建表基线，002–006 增量补列 ----
 // 必须在下方 const stmts 之前完成，否则预编译语句会引用尚未补齐的列。
@@ -583,34 +303,6 @@ const stmts = {
   // 每个浮点值自成一组。故用 CAST(... AS INTEGER) 强制整数地板除法，保证分组数≈maxPoints。
   // 审查 C4：SQL 本体移至 heavy-queries.js（主线程与 worker 线程共用）
   metricsClusterAvg: (sinceTs, spanMs, maxPoints) => heavyQueries.clusterAvg(db, sinceTs, spanMs, maxPoints),
-  // ---- AI 报告 ----
-  insertAiReport: db.prepare(`INSERT INTO ai_reports
-    (period, risk_level, summary, suggestion, report_json, prompt_version, created_at,
-     prompt_tokens, completion_tokens, total_tokens, duration_ms, degraded)
-    VALUES (@period, @risk_level, @summary, @suggestion, @report_json, @prompt_version, @created_at,
-     @prompt_tokens, @completion_tokens, @total_tokens, @duration_ms, @degraded)`),
-  getAiReport: db.prepare('SELECT * FROM ai_reports WHERE id = ?'),
-  listAiReports: db.prepare('SELECT id, period, risk_level, summary, suggestion, prompt_version, created_at FROM ai_reports ORDER BY created_at DESC LIMIT ? OFFSET ?'),
-  countAiReports: db.prepare('SELECT COUNT(*) AS n FROM ai_reports'),
-  pruneAiReports: db.prepare('DELETE FROM ai_reports WHERE created_at < ?'),
-  // ---- AI 单节点报告（§8 T17）----
-  insertAiNodeReport: db.prepare(`INSERT INTO ai_node_reports
-    (agent_id, period_hours, status, risk_level, report_json, prompt_version, created_at,
-     prompt_tokens, completion_tokens, total_tokens, duration_ms)
-    VALUES (@agent_id, @period_hours, @status, @risk_level, @report_json, @prompt_version, @created_at,
-     @prompt_tokens, @completion_tokens, @total_tokens, @duration_ms)`),
-  // 列表刻意不取 report_json（单条可达数十 KB），只给渲染历史列表所需字段
-  listAiNodeReports: db.prepare(`SELECT id, agent_id, period_hours, status, risk_level, prompt_version,
-      prompt_tokens, completion_tokens, total_tokens, duration_ms, created_at
-    FROM ai_node_reports WHERE agent_id = ? ORDER BY created_at DESC LIMIT ?`),
-  pruneAiNodeReports: db.prepare('DELETE FROM ai_node_reports WHERE created_at < ?'),
-  // AI 用量按 UTC 日聚合（day = created_at 的整数天序号），供后台展示 token 消耗趋势
-  aiUsageDaily: db.prepare(`SELECT CAST(created_at / 86400000 AS INTEGER) AS day,
-      COUNT(*) AS reports,
-      SUM(prompt_tokens) AS prompt_tokens,
-      SUM(completion_tokens) AS completion_tokens,
-      SUM(total_tokens) AS total_tokens
-    FROM ai_reports WHERE created_at >= ? GROUP BY day ORDER BY day ASC`)
 };
 
 const createAgent = (fields) => {
@@ -1490,20 +1182,10 @@ const setAlertState = (agent_id, type, ts) => stmts.setAlertState.run(agent_id, 
 const clearAlertState = (agent_id, type) => stmts.clearAlertState.run(agent_id, type);
 
 // ---- Admin 2FA (TOTP) 配置（单管理员模型，key-value）----
-const _getCfg = db.prepare('SELECT value FROM admin_config WHERE key = ?');
-const _setCfg = db.prepare('INSERT OR REPLACE INTO admin_config (key, value) VALUES (?, ?)');
-const _setCfgIfAbsent = db.prepare('INSERT OR IGNORE INTO admin_config (key, value) VALUES (?, ?)');
-const _delCfg = db.prepare('DELETE FROM admin_config WHERE key = ?');
+const configStore = createConfigStore(db);
+const { getConfig, setConfig, setConfigIfAbsent, deleteConfig } = configStore;
 const TWOFA_SECRET = 'admin_2fa_secret';
 const TWOFA_ENABLED = 'admin_2fa_enabled';
-const getConfig = (k) => { const r = _getCfg.get(k); return r ? r.value : null; };
-const setConfig = (k, v) => _setCfg.run(k, String(v));
-// 仅当 key 不存在时写入（依赖 key 主键唯一性）。返回 true 表示本次写入成功。
-// 用于 /api/setup/generate 防并发竞态：多个请求同时到达时只有一个能落库，其余返回 false。
-const setConfigIfAbsent = (k, v) => _setCfgIfAbsent.run(k, String(v)).changes > 0;
-// 删除配置项。返回 true 表示确实删了一行。用于安装向导 complete 失败时回滚初始化状态、
-// 清理历史残留（旧 admin_initialized 锁、明文 admin_token_raw）。
-const deleteConfig = (k) => _delCfg.run(k).changes > 0;
 
 // ---- 管理员 Token：只存 sha256 哈希，库文件泄露不等于拿到 Token ----
 // 明文只存在于用户手里（向导一次性展示 / reset 脚本一次性打印），永不落盘。
@@ -1887,84 +1569,6 @@ function auditExpiredDeleted(threshold) {
     .get(threshold).n || 0;
 }
 
-// ---- AI 报告 CRUD ----
-function insertAiReport(r) {
-  const info = stmts.insertAiReport.run({
-    period: r.period || '',
-    risk_level: r.risk_level || '',
-    summary: r.summary || '',
-    suggestion: r.suggestion || '',
-    report_json: r.report_json || '',
-    prompt_version: r.prompt_version || '',
-    created_at: r.created_at || Date.now(),
-    prompt_tokens: Number(r.prompt_tokens) || 0,
-    completion_tokens: Number(r.completion_tokens) || 0,
-    total_tokens: Number(r.total_tokens) || 0,
-    duration_ms: Number(r.duration_ms) || 0,
-    degraded: r.degraded ? 1 : 0
-  });
-  return stmts.getAiReport.get(info.lastInsertRowid);
-}
-function getAiReport(id) { return stmts.getAiReport.get(id); }
-function listAiReports(limit, offset) {
-  return stmts.listAiReports.all(Math.max(1, Number(limit) || 20), Math.max(0, Number(offset) || 0));
-}
-function countAiReports() { return stmts.countAiReports.get().n; }
-// AI 用量按日聚合（返回 [{ day: 天序号, reports, prompt_tokens, completion_tokens, total_tokens }]）
-function aiUsageDaily(sinceTs) { return stmts.aiUsageDaily.all(sinceTs); }
-
-// 纳入 prune：按保留天数同步清理历史 AI 报告（与 metrics 清理同周期）。
-function pruneAiReports(retentionDays) {
-  const cutoff = Date.now() - retentionDays * 86400000;
-  return stmts.pruneAiReports.run(cutoff).changes;
-}
-
-// ---- AI 单节点报告（§8 T17）----
-// 只在「真实调用模型并成功」时落库；缓存命中不落（否则同一次结果会反复写历史）。
-function insertAiNodeReport(r) {
-  const info = stmts.insertAiNodeReport.run({
-    agent_id: String(r.agent_id || ''),
-    period_hours: Number(r.period_hours) || 24,
-    status: r.status || 'ok',
-    risk_level: r.risk_level || '',
-    report_json: r.report_json || '',
-    prompt_version: r.prompt_version || '',
-    created_at: r.created_at || Date.now(),
-    prompt_tokens: Number(r.prompt_tokens) || 0,
-    completion_tokens: Number(r.completion_tokens) || 0,
-    total_tokens: Number(r.total_tokens) || 0,
-    duration_ms: Number(r.duration_ms) || 0
-  });
-  return info.lastInsertRowid;
-}
-function listAiNodeReports(agentId, limit) {
-  const n = Math.max(1, Math.min(50, Number(limit) || 10));
-  return stmts.listAiNodeReports.all(String(agentId), n);
-}
-function pruneAiNodeReports(retentionDays) {
-  const cutoff = Date.now() - retentionDays * 86400000;
-  return stmts.pruneAiNodeReports.run(cutoff).changes;
-}
-
-// ---- 审计日志 ----
-const insertAuditLog = db.prepare(`INSERT INTO audit_logs (ts, admin, ip, action, detail, via)
-  VALUES (@ts, @admin, @ip, @action, @detail, @via)`);
-const listAuditLogs = db.prepare('SELECT * FROM audit_logs ORDER BY ts DESC LIMIT ? OFFSET ?');
-const countAuditLogs = db.prepare('SELECT COUNT(*) AS n FROM audit_logs');
-const pruneAuditLogs = db.prepare('DELETE FROM audit_logs WHERE ts < ?');
-
-function addAuditLog(ts, admin, ip, action, detail, via) {
-  insertAuditLog.run({ ts, admin, ip, action, detail: detail || '', via: via || '' });
-}
-function getAuditLogs(limit, offset) {
-  return listAuditLogs.all(Math.max(1, Number(limit) || 100), Math.max(0, Number(offset) || 0));
-}
-function countAudit() { return countAuditLogs.get().n; }
-function pruneAudit(retentionDays) {
-  const cutoff = Date.now() - retentionDays * 86400000;
-  return pruneAuditLogs.run(cutoff).changes;
-}
-
 // 数据库文件大小（字节）。含主库文件 + rollback-journal（写入中暂存的 -journal），不含 WAL/SHM
 //（本应用刻意不用 WAL 模式）。用于后台仪表盘展示数据库占用监控。
 function getDbFileSize() {
@@ -1978,146 +1582,10 @@ function getDbFileSize() {
 // metrics 总行数（容量保险丝 F12 用）：只 COUNT，不把任何指标带出数据面。
 const countMetricsRows = () => db.prepare('SELECT COUNT(*) AS n FROM metrics').get().n || 0;
 
-// ---- S5/F10：主题市场源 ----------------------------------------------------
-const genThemeSourceId = () => 'src_' + crypto.randomBytes(6).toString('hex');
-const marketSourceOut = (r) => ({
-  id: r.id, name: r.name, url: r.url, enabled: !!r.enabled,
-  created_at: r.created_at, updated_at: r.updated_at
-});
-
-const listThemeMarketSources = () =>
-  db.prepare('SELECT * FROM theme_market_sources ORDER BY created_at ASC').all().map(marketSourceOut);
-
-const getThemeMarketSource = (id) => {
-  const r = db.prepare('SELECT * FROM theme_market_sources WHERE id = ?').get(String(id));
-  return r ? marketSourceOut(r) : null;
-};
-
-/** 幂等创建：url 已存在时返回已有行（不覆盖管理员改过的 name/enabled）。 */
-function createThemeMarketSource({ name, url, enabled = true }) {
-  const now = Date.now();
-  const existing = db.prepare('SELECT * FROM theme_market_sources WHERE url = ?').get(String(url));
-  if (existing) return marketSourceOut(existing);
-  const id = genThemeSourceId();
-  db.prepare(`INSERT INTO theme_market_sources (id, name, url, enabled, created_at, updated_at)
-              VALUES (?, ?, ?, ?, ?, ?)`)
-    .run(id, String(name).slice(0, 64), String(url), enabled ? 1 : 0, now, now);
-  return getThemeMarketSource(id);
-}
-
-function updateThemeMarketSource(id, patch = {}) {
-  const cur = getThemeMarketSource(id);
-  if (!cur) return null;
-  const next = {
-    name: patch.name !== undefined ? String(patch.name).slice(0, 64) : cur.name,
-    url: patch.url !== undefined ? String(patch.url) : cur.url,
-    enabled: patch.enabled !== undefined ? (patch.enabled ? 1 : 0) : (cur.enabled ? 1 : 0)
-  };
-  db.prepare('UPDATE theme_market_sources SET name = ?, url = ?, enabled = ?, updated_at = ? WHERE id = ?')
-    .run(next.name, next.url, next.enabled, Date.now(), String(id));
-  return getThemeMarketSource(id);
-}
-
-const deleteThemeMarketSource = (id) =>
-  db.prepare('DELETE FROM theme_market_sources WHERE id = ?').run(String(id)).changes > 0;
-
-// ---- D 阶段：受控端二进制 artifact 与分发包索引 ----
-// artifact 行只存元信息与磁盘文件名；文件内容由 distribution.js 按 sha256 内容寻址落盘。
-const artifactOut = (r) => (r ? {
-  id: r.id,
-  sha256: r.sha256,
-  platform: r.platform,
-  filename: r.filename,
-  size: r.size,
-  source_note: r.source_note || '',
-  created_at: r.created_at
-} : null);
-
-const listAgentArtifacts = () =>
-  db.prepare('SELECT * FROM agent_artifacts ORDER BY created_at DESC').all().map(artifactOut);
-
-const getAgentArtifact = (id) =>
-  artifactOut(db.prepare('SELECT * FROM agent_artifacts WHERE id = ?').get(String(id)));
-
-const getAgentArtifactBySha = (sha) =>
-  artifactOut(db.prepare('SELECT * FROM agent_artifacts WHERE sha256 = ?').get(String(sha)));
-
-function insertAgentArtifact(row) {
-  db.prepare(`INSERT INTO agent_artifacts (id, sha256, platform, filename, size, source_note, created_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?)`)
-    .run(String(row.id), String(row.sha256), String(row.platform), String(row.filename),
-      Number(row.size) || 0, String(row.source_note || ''), Number(row.created_at) || Date.now());
-  return getAgentArtifact(row.id);
-}
-
-const deleteAgentArtifact = (id) =>
-  db.prepare('DELETE FROM agent_artifacts WHERE id = ?').run(String(id)).changes > 0;
-
-// 分发包索引：pkg_id + 落盘文件名 + 有效期。
-const distributionOut = (r) => (r ? {
-  pkg_id: r.pkg_id,
-  platform: r.platform,
-  source_kind: r.source_kind,
-  source_ref: r.source_ref || '',
-  sha256: r.sha256 || '',
-  filename: r.filename,
-  size: r.size,
-  kind: r.kind,
-  expires_at: r.expires_at,
-  created_at: r.created_at
-} : null);
-
-function insertAgentDistribution(row) {
-  db.prepare(`INSERT INTO agent_distributions
-              (pkg_id, platform, source_kind, source_ref, sha256, filename, size, kind, expires_at, created_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(String(row.pkg_id), String(row.platform), String(row.source_kind), String(row.source_ref || ''),
-      String(row.sha256 || ''), String(row.filename), Number(row.size) || 0, String(row.kind),
-      Number(row.expires_at) || 0, Number(row.created_at) || Date.now());
-  return getAgentDistribution(row.pkg_id);
-}
-
-const getAgentDistribution = (pkgId) =>
-  distributionOut(db.prepare('SELECT * FROM agent_distributions WHERE pkg_id = ?').get(String(pkgId)));
-
-// 过期包的文件名（只取 filename；不 SELECT *，避免把无关字段带出数据面）。
-const listExpiredDistributions = (cutoff) =>
-  db.prepare('SELECT filename FROM agent_distributions WHERE expires_at < ?').all(Number(cutoff));
-
-// 过期包清理：调用方先删磁盘文件、本函数最后清行（顺序反了会留孤儿文件）。
-const pruneAgentDistributions = (now = Date.now()) =>
-  db.prepare('DELETE FROM agent_distributions WHERE expires_at < ?').run(Number(now)).changes;
-
-// 官方源种子。仓库已上线（fengzone85/diting-theme-market）；种子默认 disabled（见下）。
-const OFFICIAL_THEME_MARKET = {
-  id: 'official',
-  name: 'Diting Official',
-  url: 'https://raw.githubusercontent.com/fengzone85/diting-theme-market/main/v1.json',
-  // 默认 **disabled**（对齐 IMPLEMENTATION_PLAN S5/F10：外部源需管理员显式授权后才启用）。
-  // 种子用 INSERT OR IGNORE ⇒ 只影响**新建库**；已有库保持原状（不覆盖管理员的既有选择）。
-  enabled: false
-};
-function seedThemeMarketSources() {
-  try {
-    const now = Date.now();
-    db.prepare(`INSERT OR IGNORE INTO theme_market_sources (id, name, url, enabled, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?)`)
-      .run(OFFICIAL_THEME_MARKET.id, OFFICIAL_THEME_MARKET.name, OFFICIAL_THEME_MARKET.url,
-        OFFICIAL_THEME_MARKET.enabled ? 1 : 0, now, now);
-  } catch { /* 种子失败不应阻塞启动（如历史库已有同 URL 的自定义源） */ }
-}
-
-// ---- S5/F10：主题配置值（admin_config key-value，键名 theme_config_<short>）----
-const THEME_CONFIG_PREFIX = 'theme_config_';
-const getThemeConfig = (short) => {
-  try { return JSON.parse(getConfig(THEME_CONFIG_PREFIX + String(short)) || '{}') || {}; }
-  catch { return {}; }
-};
-const setThemeConfig = (short, obj) => setConfig(THEME_CONFIG_PREFIX + String(short), JSON.stringify(obj || {}));
-const deleteThemeConfig = (short) =>
-  db.prepare('DELETE FROM admin_config WHERE key = ?').run(THEME_CONFIG_PREFIX + String(short)).changes > 0;
-
-seedThemeMarketSources();
+const artifactsStore = createArtifactsStore(db);
+const themesStore = createThemesStore(db, { getConfig, setConfig });
+const aiReportsStore = createAiReportsStore(db);
+const auditStore = createAuditStore(db);
 
 module.exports = {
   db, DB_PATH, getDbFileSize, countMetricsRows, hashToken, genToken,
@@ -2143,7 +1611,7 @@ module.exports = {
   createSessionRow, getSessionRow, listSessions, revokeSession, revokeAllSessionRows, revokeAllSessionRowsExcept, pruneSessions, touchSession,
   addRecoveryCode, countRecoveryCodes, consumeRecoveryCode, clearRecoveryCodes,
   heavyQuerySync,
-  getConfig, setConfig, setConfigIfAbsent, deleteConfig, get2FASecret, is2FAEnabled, set2FASecret, set2FAEnabled,
+  get2FASecret, is2FAEnabled, set2FASecret, set2FAEnabled,
   getMetricsWatermark, setMetricsWatermark,
   getAdminTokenHash, setAdminTokenHash, setAdminTokenHashIfAbsent, clearAdminTokenHash,
   getAdminPasswordHash, setAdminPasswordHash, clearAdminPasswordHash,
@@ -2160,12 +1628,9 @@ module.exports = {
   getRestoreAuditReport, setRestoreAuditReport,
   auditTableExists, auditTableColumns, auditMetricsStats, auditMetricsHistogram,
   auditMetricsRange, auditTrafficState, auditExpiredDeleted,
-  listThemeMarketSources, getThemeMarketSource, createThemeMarketSource, updateThemeMarketSource,
-  deleteThemeMarketSource, OFFICIAL_THEME_MARKET,
-  listAgentArtifacts, getAgentArtifact, getAgentArtifactBySha, insertAgentArtifact, deleteAgentArtifact,
-  insertAgentDistribution, getAgentDistribution, listExpiredDistributions, pruneAgentDistributions,
-  getThemeConfig, setThemeConfig, deleteThemeConfig,
-  insertAiReport, getAiReport, listAiReports, countAiReports, pruneAiReports, aiUsageDaily,
-  insertAiNodeReport, listAiNodeReports, pruneAiNodeReports,
-  addAuditLog, getAuditLogs, countAudit, pruneAudit
+  ...configStore,
+  ...artifactsStore,
+  ...themesStore,
+  ...aiReportsStore,
+  ...auditStore
 };
