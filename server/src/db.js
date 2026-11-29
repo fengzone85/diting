@@ -13,6 +13,10 @@ const createArtifactsStore = require('./db/artifacts');
 const createThemesStore = require('./db/themes');
 const createAiReportsStore = require('./db/ai-reports');
 const createAuditStore = require('./db/audit');
+const createIdentityStore = require('./db/identity');
+const createNotificationsStore = require('./db/notifications');
+const createSettingsStore = require('./db/settings');
+const createRestoreQueriesStore = require('./db/restore-queries');
 // metrics 列定义单一事实源（insertMetric / sparklines / 默认值均由此派生）。
 const {
   INSERT_SQL, METRIC_DEFAULTS, SPARK_LEGACY_COLS_SQL, SPARK_COLS_SQL,
@@ -77,8 +81,6 @@ const stmts = {
   restoreAgentRow: db.prepare('UPDATE agents SET deleted_at=NULL WHERE id=? AND deleted_at IS NOT NULL'),
   hardDeleteAgent: db.prepare('DELETE FROM agents WHERE id = ?'),
   expiredDeletedAgents: db.prepare('SELECT id FROM agents WHERE deleted_at IS NOT NULL AND deleted_at < ?'),
-  purgeAlertState: db.prepare('DELETE FROM alert_state WHERE agent_id=?'),
-  purgeAlertOverride: db.prepare('DELETE FROM alert_overrides WHERE agent_id=?'),
   // S2：metrics_hour 无 FK，物理删除节点时显式清理（F11 后由 purgeDeletedAgents 调用）
   deleteMetricsHourByAgent: db.prepare('DELETE FROM metrics_hour WHERE agent_id = ?'),
   // 审查 G4：批准自助注册的待确认 agent（pending 1→0）
@@ -166,10 +168,6 @@ const stmts = {
       ORDER BY ts ASC`).all({ agentId, since: sinceTs, step });
   },
   prune: db.prepare('DELETE FROM metrics WHERE ts < ?'),
-  getAlertState: db.prepare('SELECT * FROM alert_state WHERE agent_id=? AND type=?'),
-  setAlertState: db.prepare('INSERT OR REPLACE INTO alert_state (agent_id, type, last_sent) VALUES (?,?,?)'),
-  clearAlertState: db.prepare('DELETE FROM alert_state WHERE agent_id=? AND type=?'),
-  clearAllAlertState: db.prepare('DELETE FROM alert_state WHERE agent_id=?'),
   // ---- 在线时段（F7）----
   getOpenOnlineSession: db.prepare('SELECT * FROM online_sessions WHERE agent_id=? AND ended_at IS NULL ORDER BY started_at DESC LIMIT 1'),
   listOpenOnlineSessions: db.prepare('SELECT * FROM online_sessions WHERE ended_at IS NULL ORDER BY started_at ASC'),
@@ -185,81 +183,6 @@ const stmts = {
   deleteOnlineSessionsByAgent: db.prepare('DELETE FROM online_sessions WHERE agent_id=?'),
   deleteOrphanOnlineSessions: db.prepare('DELETE FROM online_sessions WHERE agent_id NOT IN (SELECT id FROM agents)'),
   pruneOnlineSessions: db.prepare('DELETE FROM online_sessions WHERE ended_at IS NOT NULL AND ended_at<?'),
-  // ---- 告警覆盖（S1/F1）----
-  getAlertOverride: db.prepare('SELECT * FROM alert_overrides WHERE agent_id=?'),
-  listAlertOverrides: db.prepare('SELECT * FROM alert_overrides ORDER BY agent_id'),
-  deleteAlertOverride: db.prepare('DELETE FROM alert_overrides WHERE agent_id=?'),
-  upsertAlertOverride: db.prepare(`INSERT INTO alert_overrides
-    (agent_id, offline_sec, cpu_pct, mem_pct, disk_pct, temp_c, cooldown, muted, updated_at)
-    VALUES (@agent_id, @offline_sec, @cpu_pct, @mem_pct, @disk_pct, @temp_c, @cooldown, @muted, @updated_at)
-    ON CONFLICT(agent_id) DO UPDATE SET
-      offline_sec=@offline_sec, cpu_pct=@cpu_pct, mem_pct=@mem_pct, disk_pct=@disk_pct,
-      temp_c=@temp_c, cooldown=@cooldown, muted=@muted, updated_at=@updated_at`),
-  getGroupAlertOverride: db.prepare('SELECT * FROM alert_group_overrides WHERE grp=?'),
-  listGroupAlertOverrides: db.prepare('SELECT * FROM alert_group_overrides ORDER BY grp'),
-  deleteGroupAlertOverride: db.prepare('DELETE FROM alert_group_overrides WHERE grp=?'),
-  upsertGroupAlertOverride: db.prepare(`INSERT INTO alert_group_overrides
-    (grp, offline_sec, cpu_pct, mem_pct, disk_pct, temp_c, cooldown, muted, updated_at)
-    VALUES (@grp, @offline_sec, @cpu_pct, @mem_pct, @disk_pct, @temp_c, @cooldown, @muted, @updated_at)
-    ON CONFLICT(grp) DO UPDATE SET
-      offline_sec=@offline_sec, cpu_pct=@cpu_pct, mem_pct=@mem_pct, disk_pct=@disk_pct,
-      temp_c=@temp_c, cooldown=@cooldown, muted=@muted, updated_at=@updated_at`),
-  // ---- 通知渠道/通知组（S1/F2）----
-  insertChannelIfAbsent: db.prepare(`INSERT OR IGNORE INTO notify_channels
-    (type, name, enabled, config, created_at, updated_at) VALUES (?,?,1,'{}',?,?)`),
-  insertNotifyChannel: db.prepare(`INSERT INTO notify_channels
-    (type, name, enabled, config, created_at, updated_at) VALUES (@type, @name, @enabled, @config, @created_at, @updated_at)`),
-  getNotifyChannel: db.prepare('SELECT * FROM notify_channels WHERE id=?'),
-  listNotifyChannels: db.prepare('SELECT * FROM notify_channels ORDER BY id'),
-  updateNotifyChannel: db.prepare(`UPDATE notify_channels
-    SET name=@name, enabled=@enabled, config=@config, updated_at=@updated_at WHERE id=@id`),
-  deleteNotifyChannel: db.prepare('DELETE FROM notify_channels WHERE id=?'),
-  countNotifyGroups: db.prepare('SELECT COUNT(*) AS n FROM notify_groups'),
-  insertNotifyGroup: db.prepare(`INSERT INTO notify_groups
-    (name, events, enabled, created_at, updated_at) VALUES (@name, @events, @enabled, @created_at, @updated_at)`),
-  getNotifyGroup: db.prepare('SELECT * FROM notify_groups WHERE id=?'),
-  listNotifyGroups: db.prepare('SELECT * FROM notify_groups ORDER BY id'),
-  updateNotifyGroup: db.prepare(`UPDATE notify_groups
-    SET name=@name, events=@events, enabled=@enabled, updated_at=@updated_at WHERE id=@id`),
-  deleteNotifyGroup: db.prepare('DELETE FROM notify_groups WHERE id=?'),
-  listEnabledGroupsForEvent: db.prepare('SELECT * FROM notify_groups WHERE enabled=1'),
-  bindGroupChannel: db.prepare('INSERT OR IGNORE INTO notify_group_channels (group_id, channel_id) VALUES (?,?)'),
-  clearGroupChannels: db.prepare('DELETE FROM notify_group_channels WHERE group_id=?'),
-  deleteGroupChannelByChannel: db.prepare('DELETE FROM notify_group_channels WHERE channel_id=?'),
-  listGroupChannelIds: db.prepare('SELECT channel_id FROM notify_group_channels WHERE group_id=?'),
-  listGroupChannelRows: db.prepare(`SELECT g.group_id, g.channel_id FROM notify_group_channels g
-    JOIN notify_channels c ON c.id=g.channel_id WHERE c.enabled=1`),
-  // ---- S2/F5 API Token ----
-  insertApiToken: db.prepare(`INSERT INTO api_tokens
-    (id, name, token_hash, scope, agent_ids, expires_at, created_at, created_by)
-    VALUES (@id, @name, @token_hash, @scope, @agent_ids, @expires_at, @created_at, @created_by)`),
-  getApiTokenByHash: db.prepare('SELECT * FROM api_tokens WHERE token_hash=?'),
-  getApiTokenById: db.prepare('SELECT * FROM api_tokens WHERE id=?'),
-  listApiTokens: db.prepare('SELECT * FROM api_tokens ORDER BY created_at DESC'),
-  touchApiToken: db.prepare('UPDATE api_tokens SET last_used_at=?, last_used_ip=? WHERE id=?'),
-  revokeApiToken: db.prepare('UPDATE api_tokens SET revoked=1 WHERE id=?'),
-  // ---- S2/F6 会话 ----
-  insertSession: db.prepare(`INSERT INTO sessions (id, admin, ip, ua, created_at, last_seen, expires_at, remember)
-    VALUES (@id, @admin, @ip, @ua, @created_at, @last_seen, @expires_at, @remember)`),
-  getSessionRow: db.prepare('SELECT * FROM sessions WHERE id=?'),
-  listSessions: db.prepare('SELECT * FROM sessions WHERE revoked=0 ORDER BY last_seen DESC'),
-  touchSession: db.prepare('UPDATE sessions SET last_seen=? WHERE id=?'),
-  revokeSession: db.prepare('UPDATE sessions SET revoked=1 WHERE id=?'),
-  revokeAllSessionRows: db.prepare('UPDATE sessions SET revoked=1 WHERE revoked=0'),
-  // 保留指定会话的批量吊销（后台「踢出其它设备」但保留当前操作的那台）。
-  // 与 revokeAllSessionRows 的区别：不设全局水位线，只按表逐行标记。
-  revokeAllSessionRowsExcept: db.prepare('UPDATE sessions SET revoked=1 WHERE revoked=0 AND id<>?'),
-  // r1/P0-2 双条件 prune：① 有 expires_at（remember 长会话）按到期删；
-  // ② 无 expires_at（旧格式/12h 会话）按 last_seen + 旧 TTL 规则删。
-  // 否则 30 天会话 24h 不活动即被删行 → verifySession 查不到行直接 401。
-  pruneSessions: db.prepare(`DELETE FROM sessions
-    WHERE (expires_at IS NOT NULL AND expires_at < ?)
-       OR (expires_at IS NULL AND last_seen < ?)`),
-  // ---- 一次性恢复码（2FA 备份因子）：存 sha256，消费即删 ----
-  insertRecoveryCode: db.prepare('INSERT OR REPLACE INTO recovery_codes (code_hash, created_at) VALUES (?, ?)'),
-  countRecoveryCodes: db.prepare('SELECT COUNT(*) AS n FROM recovery_codes'),
-  consumeRecoveryCode: db.prepare('DELETE FROM recovery_codes WHERE code_hash=?'),
-  clearRecoveryCodes: db.prepare('DELETE FROM recovery_codes'),
   resetToken: db.prepare('UPDATE agents SET token_hash=? WHERE id=?'),
   // 磁盘趋势专用：跨所有 agent 按时间桶取 disk_pct 均值。
   // 只取三列、单次扫描、无窗口函数；**必须输出 MIN(ts) AS ts** —— 若只返回桶号，
@@ -360,16 +283,6 @@ function trafficEstimateBucketed(agentId, sinceTs) {
 // 污染看板/公开页/AI 摘要。后台管理列表（GET /agents）仍用全量 getAgents()，
 // 以便管理员看到待确认项并批准。
 const getMonitoredAgents = () => stmts.getAgents.all().filter((a) => !a.pending);
-
-// 审查 G4：自助注册累计计数（单 SETUP_TOKEN 可创建的 agent 数上限）。
-// 存 admin_config（进程重启不丢）；令牌泄露时限制 rogue agent 批量注册。
-const SELF_REG_COUNT_KEY = 'self_registered_count';
-const getSelfRegisteredCount = () => Number(getConfig(SELF_REG_COUNT_KEY) || 0);
-const bumpSelfRegisteredCount = () => {
-  const n = getSelfRegisteredCount() + 1;
-  setConfig(SELF_REG_COUNT_KEY, String(n));
-  return n;
-};
 
 const getAgent = (id) => stmts.getAgent.get(id);
 const getAgents = () => stmts.getAgents.all();
@@ -477,8 +390,8 @@ const purgeDeletedAgents = (now = Date.now()) => {
     ? db.prepare('DELETE FROM metrics_hour WHERE agent_id=?')
     : null;
   const purgeOne = db.transaction((id) => {
-    stmts.purgeAlertState.run(id);
-    stmts.purgeAlertOverride.run(id);
+    purgeAlertState(id);
+    purgeAlertOverride(id);
     if (delHour) delHour.run(id);
     // F7：online_sessions 无 FK，同样显式清理（软删期间保留，恢复后在线时段可延续）
     try { stmts.deleteOnlineSessionsByAgent.run(id); } catch { /* 老库无该表时忽略 */ }
@@ -635,324 +548,6 @@ function cleanupOnlineSessions(nowMs) {
     }
   }
   return { removed, closed };
-}
-
-// ---- 告警覆盖（S1/F1）-------------------------------------------------------
-// 字段范围与 resolveAlertThresholds() 保持一致；越界/非数字 → null（视为未设置）。
-const ALERT_OVERRIDE_LIMITS = {
-  offline_sec: [10, 86400],
-  cpu_pct: [1, 100],
-  mem_pct: [1, 100],
-  disk_pct: [1, 100],
-  temp_c: [-50, 200],
-  cooldown: [60, 86400]
-};
-const ALERT_OVERRIDE_KEYS = Object.keys(ALERT_OVERRIDE_LIMITS);
-
-function normAlertOverrideValue(key, v) {
-  if (v === null || v === undefined || v === '') return null;
-  const n = Number(v);
-  if (!Number.isFinite(n)) return null;
-  const [min, max] = ALERT_OVERRIDE_LIMITS[key];
-  return Math.min(max, Math.max(min, n));
-}
-
-// 合并语义：fields 中出现的键覆盖旧值（显式 null = 清除该字段回退上层），
-// 未出现的键保留原值。muted 为并集语义（节点或分组任一为 1 即静音，见 alerts.js）。
-function mergeOverrideRow(base, fields) {
-  const row = {};
-  for (const k of ALERT_OVERRIDE_KEYS) {
-    row[k] = Object.prototype.hasOwnProperty.call(fields, k)
-      ? normAlertOverrideValue(k, fields[k])
-      : (base && base[k] !== undefined ? base[k] : null);
-  }
-  row.muted = Object.prototype.hasOwnProperty.call(fields, 'muted')
-    ? (fields.muted ? 1 : 0)
-    : (base && base.muted ? 1 : 0);
-  return row;
-}
-
-function upsertAlertOverride(agentId, fields) {
-  const base = stmts.getAlertOverride.get(agentId);
-  const row = mergeOverrideRow(base, fields || {});
-  stmts.upsertAlertOverride.run(Object.assign({ agent_id: agentId, updated_at: Date.now() }, row));
-  return stmts.getAlertOverride.get(agentId);
-}
-
-function upsertGroupAlertOverride(grp, fields) {
-  const key = typeof grp === 'string' ? grp : '';
-  const base = stmts.getGroupAlertOverride.get(key);
-  const row = mergeOverrideRow(base, fields || {});
-  stmts.upsertGroupAlertOverride.run(Object.assign({ grp: key, updated_at: Date.now() }, row));
-  return stmts.getGroupAlertOverride.get(key);
-}
-
-const getAlertOverride = (agentId) => stmts.getAlertOverride.get(agentId) || null;
-const listAlertOverrides = () => stmts.listAlertOverrides.all();
-const deleteAlertOverride = (agentId) => stmts.deleteAlertOverride.run(agentId).changes > 0;
-const getGroupAlertOverride = (grp) => stmts.getGroupAlertOverride.get(grp || '') || null;
-const listGroupAlertOverrides = () => stmts.listGroupAlertOverrides.all();
-const deleteGroupAlertOverride = (grp) => stmts.deleteGroupAlertOverride.run(grp || '').changes > 0;
-
-// ---- 通知渠道/通知组（S1/F2）----------------------------------------------
-function channelOut(r) {
-  let config = {};
-  try { config = JSON.parse(r.config || '{}'); } catch { config = {}; }
-  return {
-    id: r.id,
-    type: r.type,
-    name: r.name,
-    enabled: !!r.enabled,
-    config,
-    created_at: r.created_at,
-    updated_at: r.updated_at
-  };
-}
-
-const listNotifyChannels = () => stmts.listNotifyChannels.all().map(channelOut);
-const getNotifyChannel = (id) => {
-  const r = stmts.getNotifyChannel.get(Number(id));
-  return r ? channelOut(r) : null;
-};
-
-function createNotifyChannel(input) {
-  const now = Date.now();
-  const r = stmts.insertNotifyChannel.run({
-    type: input.type,
-    name: input.name,
-    enabled: input.enabled === false ? 0 : 1,
-    config: JSON.stringify(input.config || {}),
-    created_at: now,
-    updated_at: now
-  });
-  return getNotifyChannel(Number(r.lastInsertRowid));
-}
-
-function updateNotifyChannel(id, patch) {
-  const cur = getNotifyChannel(id);
-  if (!cur) return null;
-  stmts.updateNotifyChannel.run({
-    id: Number(id),
-    name: patch.name !== undefined ? String(patch.name) : cur.name,
-    enabled: patch.enabled !== undefined ? (patch.enabled ? 1 : 0) : (cur.enabled ? 1 : 0),
-    config: patch.config !== undefined ? JSON.stringify(patch.config) : JSON.stringify(cur.config),
-    updated_at: Date.now()
-  });
-  return getNotifyChannel(id);
-}
-
-function deleteNotifyChannel(id) {
-  stmts.deleteGroupChannelByChannel.run(Number(id));
-  return stmts.deleteNotifyChannel.run(Number(id)).changes > 0;
-}
-
-function groupOut(g) {
-  let events = [];
-  try { events = JSON.parse(g.events || '[]'); } catch { events = []; }
-  return {
-    id: g.id,
-    name: g.name,
-    enabled: !!g.enabled,
-    events,
-    channel_ids: stmts.listGroupChannelIds.all(g.id).map((r) => r.channel_id),
-    created_at: g.created_at,
-    updated_at: g.updated_at
-  };
-}
-
-const listNotifyGroups = () => stmts.listNotifyGroups.all().map(groupOut);
-const getNotifyGroup = (id) => {
-  const g = stmts.getNotifyGroup.get(Number(id));
-  return g ? groupOut(g) : null;
-};
-
-function replaceGroupChannels(groupId, channelIds) {
-  stmts.clearGroupChannels.run(groupId);
-  for (const cid of channelIds || []) stmts.bindGroupChannel.run(groupId, Number(cid));
-}
-
-function createNotifyGroup(input) {
-  const now = Date.now();
-  const r = stmts.insertNotifyGroup.run({
-    name: input.name,
-    events: JSON.stringify(input.events || []),
-    enabled: input.enabled === false ? 0 : 1,
-    created_at: now,
-    updated_at: now
-  });
-  const id = Number(r.lastInsertRowid);
-  replaceGroupChannels(id, input.channel_ids);
-  return getNotifyGroup(id);
-}
-
-function updateNotifyGroup(id, patch) {
-  const cur = getNotifyGroup(id);
-  if (!cur) return null;
-  stmts.updateNotifyGroup.run({
-    id: Number(id),
-    name: patch.name !== undefined ? String(patch.name) : cur.name,
-    events: patch.events !== undefined ? JSON.stringify(patch.events) : JSON.stringify(cur.events),
-    enabled: patch.enabled !== undefined ? (patch.enabled ? 1 : 0) : (cur.enabled ? 1 : 0),
-    updated_at: Date.now()
-  });
-  if (patch.channel_ids !== undefined) replaceGroupChannels(Number(id), patch.channel_ids);
-  return getNotifyGroup(id);
-}
-
-function deleteNotifyGroup(id) {
-  stmts.clearGroupChannels.run(Number(id));
-  return stmts.deleteNotifyGroup.run(Number(id)).changes > 0;
-}
-
-// 投递用：启用组中订阅了 event（或 '*'）的所有启用渠道，按 channel_id 去重。
-// 每次调用直接查库（不做缓存）——配置修改即时生效，规模（组/渠道个位数）下开销可忽略。
-function listEnabledChannelsForEvent(event) {
-  const groupIds = new Set();
-  for (const g of stmts.listEnabledGroupsForEvent.all()) {
-    let events = [];
-    try { events = JSON.parse(g.events || '[]'); } catch { events = []; }
-    if (events.includes('*') || events.includes(event)) groupIds.add(g.id);
-  }
-  if (!groupIds.size) return [];
-  const channelIds = new Set();
-  for (const row of stmts.listGroupChannelRows.all()) {
-    if (groupIds.has(row.group_id)) channelIds.add(row.channel_id);
-  }
-  if (!channelIds.size) return [];
-  return stmts.listNotifyChannels.all().map(channelOut).filter((c) => c.enabled && channelIds.has(c.id));
-}
-
-// ---- S1/F2：通知种子迁移（幂等）----
-// 任何 require 本模块的入口（server/测试/CLI）都会执行。UNIQUE(type,name) +
-// INSERT OR IGNORE 保证重复启动不重复插；仅当 notify_groups 为空时建默认组。
-function initNotifyMigrationIfNeeded() {
-  try {
-    const now = Date.now();
-    stmts.insertChannelIfAbsent.run('mail', 'mail', now, now);
-    stmts.insertChannelIfAbsent.run('telegram', 'telegram', now, now);
-    if (stmts.countNotifyGroups.get().n === 0) {
-      const r = stmts.insertNotifyGroup.run({
-        name: 'default', events: JSON.stringify(['*']), enabled: 1, created_at: now, updated_at: now
-      });
-      const gid = Number(r.lastInsertRowid);
-      for (const ch of stmts.listNotifyChannels.all()) stmts.bindGroupChannel.run(gid, ch.id);
-    }
-  } catch (e) {
-    console.error('[db] notify seed migration failed:', e.message);
-  }
-}
-initNotifyMigrationIfNeeded();
-
-// ---- S2/F5：API Token -------------------------------------------------------
-// 明文格式 diting_<48hex>，仅在创建时返回一次；id 为 tok_<12hex>（可安全展示/审计）。
-const genApiTokenPlain = () => 'diting_' + crypto.randomBytes(24).toString('hex');
-const genApiTokenId = () => 'tok_' + crypto.randomBytes(6).toString('hex');
-
-function apiTokenOut(r) {
-  let agentIds = [];
-  try { agentIds = JSON.parse(r.agent_ids || '[]'); } catch { agentIds = []; }
-  return {
-    id: r.id,
-    name: r.name,
-    scope: r.scope,
-    agent_ids: Array.isArray(agentIds) ? agentIds : [],
-    expires_at: r.expires_at,
-    last_used_at: r.last_used_at,
-    last_used_ip: r.last_used_ip,
-    created_at: r.created_at,
-    created_by: r.created_by,
-    revoked: !!r.revoked
-  };
-}
-
-function createApiToken(input) {
-  const id = genApiTokenId();
-  const token = genApiTokenPlain();
-  const agentIds = Array.isArray(input.agentIds) ? input.agentIds.map(String).slice(0, 500) : [];
-  stmts.insertApiToken.run({
-    id,
-    name: String(input.name || '').slice(0, 64),
-    token_hash: hashToken(token),
-    scope: input.scope === 'admin' ? 'admin' : 'readonly',
-    agent_ids: JSON.stringify(agentIds), // 显式写 '[]'，不依赖 DB 默认值
-    expires_at: Number(input.expiresAt) || 0,
-    created_at: Date.now(),
-    created_by: String(input.createdBy || '').slice(0, 64)
-  });
-  return { id, token };
-}
-
-const findApiTokenByHash = (hash) => {
-  const r = stmts.getApiTokenByHash.get(hash);
-  return r ? apiTokenOut(r) : null;
-};
-const getApiToken = (id) => {
-  const r = stmts.getApiTokenById.get(id);
-  return r ? apiTokenOut(r) : null;
-};
-const listApiTokens = () => stmts.listApiTokens.all().map(apiTokenOut);
-const revokeApiToken = (id) => stmts.revokeApiToken.run(id).changes > 0;
-
-// last_used 节流：同一 token 60s 内只写一次库（高频只读 Token 下避免每请求写放大）。
-const _apiTokenTouch = new Map();
-function touchApiToken(id, ip) {
-  const now = Date.now();
-  const last = _apiTokenTouch.get(id) || 0;
-  if (now - last < 60 * 1000) return;
-  if (_apiTokenTouch.size >= 10000) _apiTokenTouch.clear();
-  _apiTokenTouch.set(id, now);
-  try { stmts.touchApiToken.run(now, String(ip || '').slice(0, 64), id); } catch { /* 追踪失败不影响鉴权 */ }
-}
-
-// ---- S2/F6：登录会话 --------------------------------------------------------
-const genSessionId = () => crypto.randomBytes(12).toString('hex');
-
-function createSessionRow({ id, admin, ip, ua, expiresAt, remember }) {
-  const now = Date.now();
-  const sid = id || genSessionId();
-  stmts.insertSession.run({
-    id: sid,
-    admin: String(admin || 'admin').slice(0, 64),
-    ip: String(ip || '').slice(0, 64),
-    ua: String(ua || '').slice(0, 255),
-    created_at: now,
-    last_seen: now,
-    // r3/P2-5 口径澄清：登录路径（api.js）对**所有**新会话都写 expires_at（12h/30d 两档）；
-    // NULL 只出现在存量旧行或测试直插行，prune 对 NULL 行走旧 last_seen TTL 口径。
-    expires_at: Number(expiresAt) > 0 ? Math.floor(Number(expiresAt)) : null,
-    remember: remember ? 1 : 0
-  });
-  return sid;
-}
-
-const getSessionRow = (id) => stmts.getSessionRow.get(id) || null;
-const listSessions = () => stmts.listSessions.all();
-const revokeSession = (id) => stmts.revokeSession.run(id).changes > 0;
-const revokeAllSessionRows = () => stmts.revokeAllSessionRows.run().changes;
-// 批量吊销但保留指定会话（后台「踢出其它设备」）：只标记表内行，不动全局水位线。
-const revokeAllSessionRowsExcept = (keepId) => stmts.revokeAllSessionRowsExcept.run(String(keepId || '')).changes;
-// r1/P0-2 双条件 prune：nowMs 用于 expires_at 判定；legacyBeforeMs 用于无 expires_at 行的旧 TTL 规则。
-const pruneSessions = (nowMs, legacyBeforeMs) =>
-  stmts.pruneSessions.run(Number(nowMs) || 0, Number(legacyBeforeMs) || 0).changes;
-
-// ---- 一次性恢复码（2FA 备份因子）----
-const addRecoveryCode = (codeHash, createdAt) =>
-  stmts.insertRecoveryCode.run(String(codeHash || ''), Number(createdAt) || Date.now()).changes > 0;
-const countRecoveryCodes = () => Number((stmts.countRecoveryCodes.get() || {}).n || 0);
-// 消费即删行；hash 为空（输入不合法）直接 false，不做查询。
-const consumeRecoveryCode = (codeHash) =>
-  !!codeHash && stmts.consumeRecoveryCode.run(String(codeHash)).changes > 0;
-const clearRecoveryCodes = () => stmts.clearRecoveryCodes.run().changes;
-
-// last_seen 节流：每会话 60s 写一次，避免每次 API 请求都写库。
-const _sessionTouch = new Map();
-function touchSession(id) {
-  const now = Date.now();
-  const last = _sessionTouch.get(id) || 0;
-  if (now - last < 60 * 1000) return;
-  if (_sessionTouch.size >= 10000) _sessionTouch.clear();
-  _sessionTouch.set(id, now);
-  try { stmts.touchSession.run(now, id); } catch { /* 忽略 */ }
 }
 
 const touchAgent = (id, os, hostname, version) =>
@@ -1177,19 +772,9 @@ const prune = (retentionDays) => {
   return changes;
 };
 
-const getAlertState = (agent_id, type) => stmts.getAlertState.get(agent_id, type);
-const setAlertState = (agent_id, type, ts) => stmts.setAlertState.run(agent_id, type, ts);
-const clearAlertState = (agent_id, type) => stmts.clearAlertState.run(agent_id, type);
-
-// ---- Admin 2FA (TOTP) 配置（单管理员模型，key-value）----
 const configStore = createConfigStore(db);
-const { getConfig, setConfig, setConfigIfAbsent, deleteConfig } = configStore;
-const TWOFA_SECRET = 'admin_2fa_secret';
-const TWOFA_ENABLED = 'admin_2fa_enabled';
+const { getConfig, setConfig } = configStore;
 
-// ---- 管理员 Token：只存 sha256 哈希，库文件泄露不等于拿到 Token ----
-// 明文只存在于用户手里（向导一次性展示 / reset 脚本一次性打印），永不落盘。
-const ADMIN_TOKEN_HASH = 'admin_token_hash';
 // ---- 小时折叠水位线（S2）----
 // metrics_rolled = 已折叠到的小时上界（epoch ms，整点）。0 = 尚未初始化。
 // 存 admin_config 而不新建表：单值、与其它运行态开关同源（monitor 同款）。
@@ -1199,375 +784,6 @@ const getMetricsWatermark = () => {
   return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
 };
 const setMetricsWatermark = (ts) => setConfig(METRICS_ROLLED_KEY, String(Math.max(0, Math.floor(Number(ts) || 0))));
-
-const getAdminTokenHash = () => getConfig(ADMIN_TOKEN_HASH) || '';
-const setAdminTokenHash = (h) => setConfig(ADMIN_TOKEN_HASH, String(h || ''));
-// 原子抢写：多实例/并发安装时只有一个能落库，其余返回 false（即"已安装"，防重装）。
-const setAdminTokenHashIfAbsent = (h) => setConfigIfAbsent(ADMIN_TOKEN_HASH, String(h || ''));
-const clearAdminTokenHash = () => deleteConfig(ADMIN_TOKEN_HASH);
-// ---- 管理密码（人用凭据，scrypt 哈希串；'' = 未设）----
-const ADMIN_PASSWORD_HASH = 'admin_password_hash';
-const getAdminPasswordHash = () => getConfig(ADMIN_PASSWORD_HASH) || '';
-const setAdminPasswordHash = (h) => setConfig(ADMIN_PASSWORD_HASH, String(h || ''));
-const clearAdminPasswordHash = () => deleteConfig(ADMIN_PASSWORD_HASH);
-// ---- 密码通道全局失败桶（r1/P1-2）：loginGuard 算法 + 本键持久化（重启不清零）----
-// value = JSON {fails, bannedUntil, expiresAt}；空 = 无失败记录。
-const LOGIN_GUARD_GLOBAL_KEY = 'login_guard_global';
-const getLoginGuardGlobal = () => {
-  try { return JSON.parse(getConfig(LOGIN_GUARD_GLOBAL_KEY) || 'null') || null; }
-  catch { return null; }
-};
-const setLoginGuardGlobal = (rec) => setConfig(LOGIN_GUARD_GLOBAL_KEY, JSON.stringify(rec || null));
-const clearLoginGuardGlobal = () => deleteConfig(LOGIN_GUARD_GLOBAL_KEY);
-// ---- 受控端自助注册令牌（SETUP_TOKEN）：库为权威，env 仅作一次性迁移源 ----
-// 与 AI Key / SMTP 密码同口径：明文存 SQLite（库 600，DB 无加密），
-// 好处是可在管理面直接改，不必登机器改 .env 再重启容器。
-// 回退逻辑在 api.js resolveSetupToken()：库有值用库，库空才读 env。
-const SETUP_TOKEN_KEY = 'setup_token';
-const SETUP_TOKEN_CLEARED_KEY = 'setup_token_cleared';
-const getSetupToken = () => getConfig(SETUP_TOKEN_KEY) || '';
-const setSetupToken = (v) => setConfig(SETUP_TOKEN_KEY, String(v || ''));
-const clearSetupToken = () => deleteConfig(SETUP_TOKEN_KEY);
-// 管理面显式清除后的"墓碑"：否则 resolveSetupToken 会把 .env 的残留值反复搬回库。
-const isSetupTokenCleared = () => getConfig(SETUP_TOKEN_CLEARED_KEY) === '1';
-const markSetupTokenCleared = () => setConfig(SETUP_TOKEN_CLEARED_KEY, '1');
-const unmarkSetupTokenCleared = () => deleteConfig(SETUP_TOKEN_CLEARED_KEY);
-const get2FASecret = () => getConfig(TWOFA_SECRET);
-const is2FAEnabled = () => getConfig(TWOFA_ENABLED) === '1';
-const set2FASecret = (s) => setConfig(TWOFA_SECRET, s);
-const set2FAEnabled = (b) => setConfig(TWOFA_ENABLED, b ? '1' : '0');
-
-// ---- UI / 通知设置（持久化到 admin_config 的 key-value）----
-const SETTINGS_KEY = 'ui_settings';
-const NOTIFY_KEY = 'notify_config';
-const BACKUP_STATE_KEY = 'backup_state';
-function getUiSettings() {
-  const def = { site_title: '', site_description: '', site_url: '', custom_css: '', custom_head: '', custom_body: '', default_sort: 'created', group_order: [], agent_server_url: '', admin_allow_ips: '', alert: { cpu_pct: 90, mem_pct: 90, offline_sec: 60 }, public_enabled: true,
-    // 公开接口（/api/public/agents、/api/v1/nodes）是否透出业务字段：
-    // 商家 merchant、到期 expire_at、备注 note、月流量配额 monthly_quota_gb、套餐 price/billing_cycle/currency。
-    // 默认 true 与旧版行为一致（公开页首页「商家数/即将到期」与详情页「备注/套餐」依赖这些字段）；
-    // 若公开页面向外部访客、不希望暴露经营信息，在后台设置里关闭即可，公开页会自动隐藏相关模块。
-    public_show_business: true,
-    // 公开接口（/api/public/agents、/api/v1/nodes、/api/nodes）是否透出硬件档案：
-    // 由管理员手工录入（受控端不自动采集），默认 true 以便社区主题模板开箱即用；
-    // 关闭后所有公开出口统一输出空值（字段级 hidden 仍然生效），管理面不受影响。
-    public_show_hardware: true,
-    home_layout: 'grid', public_theme: 'default', probe_targets: 'CM:www.10086.cn:443,CT:101.226.4.6,CU:202.106.0.20,GG:8.8.8.8', retention_days: 30, social_email: '', social_telegram: '', social_qq: '', social_website: '',
-    // 主题可视化配置（对齐玻璃拟态主题）
-    glass_preset: 'emerald',          // 毛玻璃配色预设：emerald/soft/high-contrast/midnight/custom
-    glass_custom: {},                 // 自定义毛玻璃配色（light/dark 各 5 色）
-    color_vision: 'normal',           // 色觉辅助：normal/protanopia/deuteranopia/tritanopia
-    card_scheme: 'official',          // 首页总览卡片方案：official/basic/ops/resource/finance/traffic/gpu/asset/full
-    card_size: 'comfortable',         // 节点卡片尺寸：mini/compact/comfortable/large
-    // 后台仪表盘布局（对齐参考面板）：[{id,width,height}] 有序数组；
-    // null = 从未配置（前端用默认布局），[] = 用户清空全部卡片
-    admin_dashboard_layout: null,
-    background: { enabled: false, type: 'image', url: '', blur: 8, overlay: 50 }, // 背景图/视频
-    announcement: { enabled: false, title: '', content: '' }, // 公告
-    provider_aliases: {},             // 厂商别名映射 { "原始厂商": "显示名" }
-    custom_tags: {},                  // 节点自定义标签 { "agent_id": "标签文本" }
-    visitor_info: false,              // 访客信息条（底部 IP 条）
-    // ---- 数据库备份（由宿主侧 diting.sh 消费，服务端不执行备份）----
-    // 备份在宿主机执行（容器内访问不到宿主备份目录），这里只存策略，
-    // 由 cron 每日触发 diting.sh --backup，脚本启动后读这些值决定「今天是否该跑」。
-    // 因此改周期无需改动 crontab，配置即时生效。
-    backup_schedule: 'off',           // off / daily / weekly（weekly 在周一执行）
-    backup_hour: 3,                   // 执行小时 0-23
-    backup_keep_days: 14,             // 保留天数（0=不自动清理）
-    backup_keep_count: 10,            // 保留份数（0=不限，F8.4）
-    // F12 容量保险丝：行数 + 库文件双水位；100% 只停写历史明细，
-    // 不动 /report 接收、告警判定与实时数据（agents/traffic_state）。
-    capacity_enabled: true,
-    capacity_max_rows: 2000000,       // 默认 200 万行（按 S2 折叠后口径的约 10 倍余量）
-    capacity_max_mb: 2048,            // 默认库文件 2 GiB
-    backup_compress: true,            // gzip 压缩（实测体积约 20%，强烈建议开启）
-    // 资产统计汇率（管理员手工录入，不联网、不自动抓汇率）：
-    // base_currency = 标准货币 ISO 码；rates[c] = 1 单位 c 折合多少标准货币，
-    // 缺失币种不计入总额（src/billing.js convertSummary 会列进 missing）。
-    billing: {
-      base_currency: 'CNY',
-      rates: {},
-      updated_at: 0,
-      // manual = 只用手工汇率（默认，零外呼）；api = 用 fx.js 拉取的快照
-      source: 'manual',
-      api: { provider: '', base: 'CNY', rates: {}, updated_at: 0, last_try_at: 0, status: 'never', error: '' },
-    }
-  };
-  try {
-    const o = JSON.parse(getConfig(SETTINGS_KEY) || '{}');
-    const merged = Object.assign(def, o);
-    // 嵌套对象（alert）需单独合并，避免服务端缺字段时整体回退到默认
-    merged.alert = Object.assign(def.alert, (o && o.alert) || {});
-    // billing 有两层（rates 子表）：逐层合并，旧库没有该键时回退到默认，浅合并会丢 rates
-    merged.billing = Object.assign({
-      base_currency: 'CNY',
-      rates: {},
-      updated_at: 0,
-      source: 'manual',
-      api: { provider: '', base: 'CNY', rates: {}, updated_at: 0, last_try_at: 0, status: 'never', error: '' },
-    }, (o && o.billing) || {});
-    merged.billing.rates = Object.assign({}, (o && o.billing && o.billing.rates) || {});
-    merged.billing.api = Object.assign(
-      { provider: '', base: merged.billing.base_currency || 'CNY', rates: {}, updated_at: 0, last_try_at: 0, status: 'never', error: '' },
-      (o && o.billing && o.billing.api) || {},
-    );
-    merged.billing.api.rates = Object.assign({}, (o && o.billing && o.billing.api && o.billing.api.rates) || {});
-    return merged;
-  }
-  catch { return def; }
-}
-function setUiSettings(o) { setConfig(SETTINGS_KEY, JSON.stringify(o || {})); }
-function getNotifyConfigRaw() {
-  try { return JSON.parse(getConfig(NOTIFY_KEY) || '{}'); } catch { return {}; }
-}
-// 通知配置：UI 保存值优先，缺失项回退到 docker-compose 环境变量默认值。
-function getNotifyConfig() {
-  const def = {
-    smtp_host: process.env.SMTP_HOST || 'smtp.qq.com',
-    smtp_port: Number(process.env.SMTP_PORT || 465),
-    smtp_secure: process.env.SMTP_SECURE !== 'false',
-    smtp_user: process.env.SMTP_USER || '',
-    smtp_pass: process.env.SMTP_PASS || '',
-    alert_from: process.env.ALERT_FROM || process.env.SMTP_USER || '',
-    alert_to: process.env.ALERT_TO || process.env.SMTP_USER || '',
-    telegram_bot_token: process.env.TELEGRAM_BOT_TOKEN || '',
-    telegram_chat_id: process.env.TELEGRAM_CHAT_ID || ''
-  };
-  return Object.assign(def, getNotifyConfigRaw());
-}
-function setNotifyConfig(incoming) {
-  const cur = getNotifyConfigRaw();
-  const merged = Object.assign({}, cur, incoming || {});
-  // 密码类字段留空表示「保持不变」，避免保存时空字符串误清空已存凭据
-  if (incoming && incoming.smtp_pass === '' && cur.smtp_pass) merged.smtp_pass = cur.smtp_pass;
-  if (incoming && incoming.telegram_bot_token === '' && cur.telegram_bot_token) merged.telegram_bot_token = cur.telegram_bot_token;
-  setConfig(NOTIFY_KEY, JSON.stringify(merged));
-}
-
-// 数据保留天数：优先级为「显式存储的 DB 值 > 环境变量 RETENTION_DAYS > 硬编码默认 30」。
-// 返回 [7, 3650] 范围内整数，超出则钳制，解析失败回退下一级。
-function getRetentionDays() {
-  // ① 仅当用户在后台显式设置过（非默认合并值）才优先使用
-  try {
-    const raw = getConfig(SETTINGS_KEY);
-    if (raw) {
-      const o = JSON.parse(raw);
-      if (o && o.retention_days !== undefined && o.retention_days !== null && o.retention_days !== '') {
-        const n = Number(o.retention_days);
-        if (Number.isFinite(n) && n > 0) return Math.min(3650, Math.max(7, Math.floor(n)));
-      }
-    }
-  } catch {}
-  // ② 回退到环境变量
-  const env = Number(process.env.RETENTION_DAYS);
-  if (Number.isFinite(env) && env > 0) return Math.min(3650, Math.max(7, Math.floor(env)));
-  // ③ 最终默认
-  return 30;
-}
-
-// 审查 C-1/E2：告警阈值单一取值函数（收敛此前的"双源分裂"）。
-// 修复前：alerts.js 用 `alertCfg.xxx || env || 默认`，而 getUiSettings() 的嵌套合并
-// （merged.alert = Object.assign(def.alert, …）使 alertCfg.xxx 恒为真值（默认 60），
-// env 分支永远不可达——看板/兼容层直读 env（.env 设 120）判在线，告警按 60 判离线，
-// 同一节点两套口径，平稳期周期性误报。ALERT_CPU_PCT/ALERT_MEM_PCT 同为死配置。
-// 现在与 getRetentionDays 同款三级优先级：UI 显式存储值 > 环境变量 > 硬编码默认。
-function resolveAlertThresholds() {
-  let storedAlert = {};
-  try {
-    const raw = getConfig(SETTINGS_KEY);
-    if (raw) {
-      const o = JSON.parse(raw);
-      if (o && typeof o.alert === 'object' && o.alert) storedAlert = o.alert;
-    }
-  } catch {}
-  const pick = (key, envName, def, min, max) => {
-    const v = storedAlert[key];
-    if (v !== undefined && v !== null && v !== '') {
-      const n = Number(v);
-      if (Number.isFinite(n)) return Math.min(max, Math.max(min, Math.floor(n)));
-    }
-    const env = Number(process.env[envName]);
-    if (Number.isFinite(env) && env > 0) return Math.min(max, Math.max(min, Math.floor(env)));
-    return def;
-  };
-  return {
-    offline_sec: pick('offline_sec', 'OFFLINE_THRESHOLD_SEC', 60, 10, 86400),
-    cpu_pct: pick('cpu_pct', 'ALERT_CPU_PCT', 90, 1, 100),
-    mem_pct: pick('mem_pct', 'ALERT_MEM_PCT', 90, 1, 100),
-    // 审查 E6：补磁盘/温度阈值（此前只有 cpu/mem，disk_pct/temp 采了却不告警）
-    disk_pct: pick('disk_pct', 'DISK_ALERT_PCT', 90, 1, 100),
-    temp_c: pick('temp_c', 'TEMP_ALERT_C', 80, 1, 200)
-  };
-}
-
-// 审查 E2/E3：观测某 agent 的实际上报间隔（相邻 ts 差的中位数，秒）。
-// 背景：服务端拿不到 agent 侧 SLOW_INTERVAL（agent 侧 env，全仓 0 引用），
-// 自适应 agent 实际间隔在 10–60s 间变化；按 AGENT_INTERVAL 固定值（默认 20s）
-// 估算"超阈值分钟数"最多偏差 3 倍（E3），也无法校验离线阈值是否小于
-// 2× 实际上报间隔（E2 误报的根因）。这里用最近 windowMs 的原始行直接测量
-// （中位数对偶发断连造成的间隔突增鲁棒）。样本不足返回 null，由调用方回退。
-function observedIntervalSec(agentId, windowMs) {
-  const since = Date.now() - (windowMs || 2 * 3600000);
-  const rows = db.prepare('SELECT ts FROM metrics WHERE agent_id=? AND ts>=? ORDER BY ts ASC').all(agentId, since);
-  if (rows.length < 3) {
-    // 样本不足（新 agent / 刚清库）：回退到受控端上报的 interval 字段（审查 C-1 方案①）
-    try {
-      const row = db.prepare('SELECT interval FROM metrics WHERE agent_id=? AND interval>0 ORDER BY ts DESC LIMIT 1').get(agentId);
-      if (row && row.interval > 0) return row.interval;
-    } catch {}
-    return null;
-  }
-  const diffs = [];
-  for (let i = 1; i < rows.length; i++) {
-    const d = (rows[i].ts - rows[i - 1].ts) / 1000;
-    if (d > 0) diffs.push(d);
-  }
-  if (!diffs.length) return null;
-  diffs.sort((a, b) => a - b);
-  const mid = diffs.length >> 1;
-  const median = diffs.length % 2 ? diffs[mid] : (diffs[mid - 1] + diffs[mid]) / 2;
-  return Math.max(1, Math.round(median));
-}
-
-// ---- AI 运维分析（配置持久化到 admin_config，报告持久化到 ai_reports）----
-const AI_CONFIG_KEY = 'ai_config';
-const AI_STATE_KEY = 'ai_state';
-// AI 配置：UI 保存值优先，缺失项回退到硬编码默认（与 notify_config 同款模式）。
-// 注意：api_key 与现有 smtp_pass / telegram_bot_token 同级，均明文存 SQLite（DB 无加密）。
-// getAiConfig() 返回明文 api_key，仅供服务端调用；对外 API 必须脱敏（见 api.js）。
-function getAiConfig() {
-  const def = {
-    enabled: false,
-    provider: 'openai',          // V1 只实现 OpenAI 兼容协议；base_url 可指向 DeepSeek/Ollama 等兼容端点
-    base_url: '',                 // 留空走官方 https://api.openai.com/v1
-    model: 'gpt-4o-mini',
-    api_key: '',
-    schedule_freq: 'daily',       // daily | weekly（友好下拉式，不暴露 cron 语法）
-    schedule_time: '08:00',       // HH:MM，按 tz_offset_hours 解释
-    tz_offset_hours: 8,           // 默认东八区
-    locale: 'zh-CN',              // 通知正文语言：zh-CN | en（跟随后台设置，默认中文）
-    log_retention_days: 30,       // AI 日报保留天数（与 metrics 保留期独立）
-    silent_days: 3,               // 长期离线沉默期（天）：超过则标 stale，不逐台写进日报（0=关闭）
-    node_cache_ttl_minutes: 30,   // 单节点分析结果缓存（分钟）：下限 30，可上调（§8 T17）
-    period_hours: 24              // 报告统计窗口（小时）：24=日报，168=周报
-  };
-  try {
-    const o = JSON.parse(getConfig(AI_CONFIG_KEY) || '{}');
-    return Object.assign(def, o);
-  } catch { return def; }
-}
-function getAiConfigRaw() {
-  try { return JSON.parse(getConfig(AI_CONFIG_KEY) || '{}'); } catch { return {}; }
-}
-function setAiConfig(incoming) {
-  const cur = getAiConfigRaw();
-  const merged = Object.assign({}, cur, incoming || {});
-  // api_key 留空表示「保持不变」，避免保存时空字符串误清空已存密钥（同 setNotifyConfig 模式）
-  if (incoming && incoming.api_key === '' && cur.api_key) merged.api_key = cur.api_key;
-  // AI_KEY_FROM_ENV=1：密钥只来自环境变量。入口（api.js PUT /ai/config）已拦，
-  // 这里再剔除一次，防止其他调用方（脚本/未来代码）把明文写回库。
-  if (process.env.AI_KEY_FROM_ENV === '1') delete merged.api_key;
-  setConfig(AI_CONFIG_KEY, JSON.stringify(merged));
-}
-// 清除库中残留的明文 AI Key（切到 AI_KEY_FROM_ENV=1 之前写入的历史值）。
-// 返回是否真的删除了字段；非 env 模式由调用方决定不调用（避免误删仍在用的配置）。
-function clearAiApiKey() {
-  const raw = getAiConfigRaw();
-  if (!raw || !Object.prototype.hasOwnProperty.call(raw, 'api_key')) return false;
-  delete raw.api_key;
-  setConfig(AI_CONFIG_KEY, JSON.stringify(raw));
-  return true;
-}
-// AI 调度状态：last_run_ts 防同日重复、进程重启后从 DB 恢复；last_status/last_error 供前端展示。
-function getAiState() {
-  // last_duration_ms：最近一次生成耗时（ms），落库以便跨进程重启后仍能在前端展示
-  const def = { last_run_ts: 0, last_status: 'idle', last_error: '', last_duration_ms: 0 };
-  try {
-    const o = JSON.parse(getConfig(AI_STATE_KEY) || '{}');
-    return Object.assign(def, o);
-  } catch { return def; }
-}
-function setAiState(s) { setConfig(AI_STATE_KEY, JSON.stringify(s)); }
-
-// ---- 数据库备份状态（宿主侧 diting.sh 执行后回写，供后台「备份监控」展示）----
-// 刻意存独立键而非放进 ui_settings：前端保存设置时是整体覆盖写 ui_settings，
-// 若放那里会被未 clone 该字段的提交抹掉。
-function getBackupState() {
-  const def = {
-    last_run_ts: 0,          // 最近一次备份完成时间（ms）
-    last_status: 'unknown',  // ok / failed / skipped / unknown
-    last_file: '',           // 备份文件名
-    last_size_bytes: 0,      // 备份后体积（字节，压缩后）
-    last_raw_bytes: 0,       // 备份前体积（字节，未压缩）
-    last_duration_ms: 0,
-    last_error: '',
-    last_pruned: 0,          // 本次清理掉的过期备份数
-    backup_count: 0,         // 当前保留的备份份数
-    total_bytes: 0,          // 备份目录占用（字节）
-    updated_at: 0
-  };
-  try {
-    const o = JSON.parse(getConfig(BACKUP_STATE_KEY) || '{}');
-    return Object.assign(def, o);
-  } catch { return def; }
-}
-function setBackupState(s) {
-  const merged = Object.assign(getBackupState(), s || {}, { updated_at: Date.now() });
-  setConfig(BACKUP_STATE_KEY, JSON.stringify(merged));
-}
-
-// ---- F8.6：恢复后一致性审查 ----
-// diting.sh 在替换数据库前把 restore_audit_pending 写进「即将生效」的库；
-// 服务启动时读到它就跑一次审查（src/restore-audit.js），完成后清标记、
-// 把报告写入 restore_audit_last（备份页「最近一次恢复审查」面板读它）。
-const RESTORE_AUDIT_PENDING_KEY = 'restore_audit_pending';
-const RESTORE_AUDIT_LAST_KEY = 'restore_audit_last';
-
-function parseJsonConfig(key) {
-  try {
-    const o = JSON.parse(getConfig(key) || 'null');
-    return o && typeof o === 'object' ? o : null;
-  } catch { return null; }
-}
-function getRestoreAuditPending() { return parseJsonConfig(RESTORE_AUDIT_PENDING_KEY); }
-function setRestoreAuditPending(v) { setConfig(RESTORE_AUDIT_PENDING_KEY, JSON.stringify(v || {})); }
-function clearRestoreAuditPending() { deleteConfig(RESTORE_AUDIT_PENDING_KEY); }
-function getRestoreAuditReport() { return parseJsonConfig(RESTORE_AUDIT_LAST_KEY); }
-function setRestoreAuditReport(r) { setConfig(RESTORE_AUDIT_LAST_KEY, JSON.stringify(r || {})); }
-
-// ---- F 批：恢复审查的只读查询（restore-audit.js 不再直连 db.db.prepare）----
-// 两处 DELETE（明细/小时重叠清理、孤儿行清理）仍留在 restore-audit.js：它们是写操作，
-// 且需与同函数的只读判定紧邻执行，迁出反而增加跨模块时序风险（见 H11 豁免注释）。
-function auditTableExists(name) {
-  return Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(String(name)));
-}
-function auditTableColumns(name) {
-  // name 只来自调用方硬编码的表名白名单，不含用户输入
-  return db.prepare(`PRAGMA table_info(${name})`).all().map((c) => c.name);
-}
-function auditMetricsStats(cutoff) {
-  const total = db.prepare('SELECT COUNT(*) AS n FROM metrics').get().n || 0;
-  const stats = total
-    ? db.prepare('SELECT COUNT(*) AS n, MIN(ts) AS mn, MAX(ts) AS mx FROM metrics WHERE ts < ?').get(cutoff)
-    : { n: 0, mn: 0, mx: 0 };
-  return { total, stats: stats || { n: 0, mn: 0, mx: 0 } };
-}
-function auditMetricsHistogram(cutoff, span, limit) {
-  return db.prepare(`SELECT CAST((? - ts) / ? AS INTEGER) AS idx,
-      COUNT(*) AS rows, MIN(ts) AS from_ts, MAX(ts) AS to_ts
-    FROM metrics WHERE ts < ?
-    GROUP BY idx ORDER BY idx DESC LIMIT ?`).all(cutoff, span, cutoff, limit);
-}
-function auditMetricsRange() {
-  return db.prepare('SELECT MIN(ts) AS mn, MAX(ts) AS mx FROM metrics').get();
-}
-function auditTrafficState() {
-  return db.prepare('SELECT agent_id, last_ts FROM traffic_state').all();
-}
-function auditExpiredDeleted(threshold) {
-  return db.prepare('SELECT COUNT(*) AS n FROM agents WHERE deleted_at IS NOT NULL AND deleted_at < ?')
-    .get(threshold).n || 0;
-}
 
 // 数据库文件大小（字节）。含主库文件 + rollback-journal（写入中暂存的 -journal），不含 WAL/SHM
 //（本应用刻意不用 WAL 模式）。用于后台仪表盘展示数据库占用监控。
@@ -1582,6 +798,12 @@ function getDbFileSize() {
 // metrics 总行数（容量保险丝 F12 用）：只 COUNT，不把任何指标带出数据面。
 const countMetricsRows = () => db.prepare('SELECT COUNT(*) AS n FROM metrics').get().n || 0;
 
+const identityStore = createIdentityStore(db, hashToken, configStore);
+const notificationsStore = createNotificationsStore(db, configStore);
+const settingsStore = createSettingsStore(db, configStore);
+const restoreQueriesStore = createRestoreQueriesStore(db);
+const { purgeAlertState, purgeAlertOverride, ...notificationsExports } = notificationsStore;
+const { getAiConfig, observedIntervalSec } = settingsStore;
 const artifactsStore = createArtifactsStore(db);
 const themesStore = createThemesStore(db, { getConfig, setConfig });
 const aiReportsStore = createAiReportsStore(db);
@@ -1591,44 +813,25 @@ module.exports = {
   db, DB_PATH, getDbFileSize, countMetricsRows, hashToken, genToken,
   createAgent, getAgent, getAgents, getMonitoredAgents, approveAgent,
   listDeletedAgents, getAgentIncludingDeleted, restoreAgent, purgeDeletedAgents,
-  getSelfRegisteredCount, bumpSelfRegisteredCount, updateAgent, deleteAgent, resetAgentToken,
+  updateAgent, deleteAgent, resetAgentToken,
   touchAgent, setAgentCores, setAgentBuild, setAgentBuildTag, insertMetric, getLatestMetric, getLatestMetricsMap, getMetricsSampled, getMetricsProbesOne,
   getRecentMetrics, trafficEstimateBucketed, accumulateTraffic, flushTraffic, hasTrafficCounter, correctTraffic,
   getMetricsLoadOne, getMetricsLoadAll, countActiveAgents,
   // metricsSparklinesAllSampled 是活函数（api.js + ai/summarizer.js 共 4 处），勿随 metricsSparklinesAll 一并删除。
   getMetricsSparklines, getMetricsSparklinesOne, metricsSparklinesAllSampled, metricsProbesAll, metricsClusterAvg, metricsDiskTrendAll,
-  prune, getAlertState, setAlertState, clearAlertState,
+  prune,
   // F7 在线时段
   getOpenOnlineSession, getLastOnlineSession, getLastClosedOnlineSession, openOnlineSession, closeOnlineSession,
   onlineHistory, onlineUptimeAll, cleanupOnlineSessions,
-  getAlertOverride, listAlertOverrides, upsertAlertOverride, deleteAlertOverride,
-  getGroupAlertOverride, listGroupAlertOverrides, upsertGroupAlertOverride, deleteGroupAlertOverride,
-  ALERT_OVERRIDE_KEYS, ALERT_OVERRIDE_LIMITS,
-  listNotifyChannels, getNotifyChannel, createNotifyChannel, updateNotifyChannel, deleteNotifyChannel,
-  listNotifyGroups, getNotifyGroup, createNotifyGroup, updateNotifyGroup, deleteNotifyGroup,
-  listEnabledChannelsForEvent, initNotifyMigrationIfNeeded,
-  createApiToken, findApiTokenByHash, getApiToken, listApiTokens, revokeApiToken, touchApiToken,
-  createSessionRow, getSessionRow, listSessions, revokeSession, revokeAllSessionRows, revokeAllSessionRowsExcept, pruneSessions, touchSession,
-  addRecoveryCode, countRecoveryCodes, consumeRecoveryCode, clearRecoveryCodes,
   heavyQuerySync,
-  get2FASecret, is2FAEnabled, set2FASecret, set2FAEnabled,
   getMetricsWatermark, setMetricsWatermark,
-  getAdminTokenHash, setAdminTokenHash, setAdminTokenHashIfAbsent, clearAdminTokenHash,
-  getAdminPasswordHash, setAdminPasswordHash, clearAdminPasswordHash,
-  getLoginGuardGlobal, setLoginGuardGlobal, clearLoginGuardGlobal,
-  getSetupToken, setSetupToken, clearSetupToken,
-  isSetupTokenCleared, markSetupTokenCleared, unmarkSetupTokenCleared,
-  resolveAlertThresholds, observedIntervalSec,
-  getUiSettings, setUiSettings, getNotifyConfig, setNotifyConfig, getRetentionDays,
-  getAiConfig, setAiConfig, clearAiApiKey, getAiState, setAiState,
-  getBackupState, setBackupState,
   markTrafficGap,
   backupTo,
-  getRestoreAuditPending, setRestoreAuditPending, clearRestoreAuditPending,
-  getRestoreAuditReport, setRestoreAuditReport,
-  auditTableExists, auditTableColumns, auditMetricsStats, auditMetricsHistogram,
-  auditMetricsRange, auditTrafficState, auditExpiredDeleted,
   ...configStore,
+  ...identityStore,
+  ...notificationsExports,
+  ...settingsStore,
+  ...restoreQueriesStore,
   ...artifactsStore,
   ...themesStore,
   ...aiReportsStore,

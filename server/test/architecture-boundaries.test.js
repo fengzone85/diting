@@ -9,7 +9,10 @@ const SRC = path.join(__dirname, '..', 'src');
 const FACADE = path.join(SRC, 'db.js');
 const DOMAIN_DIR = path.join(SRC, 'db');
 const MIGRATIONS_DIR = path.join(SRC, 'migrations');
-const DOMAINS = new Set(['config', 'artifacts', 'themes', 'ai-reports', 'audit']);
+const DOMAINS = new Set([
+  'config', 'artifacts', 'themes', 'ai-reports', 'audit',
+  'identity', 'notifications', 'settings', 'restore-queries',
+]);
 
 function walk(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

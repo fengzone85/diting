@@ -256,7 +256,7 @@ function checkRawSql(files) {
     if (text == null) continue;
     text.split('\n').forEach((line, i) => {
       if (H11_SQL_PREPARE.test(line)) {
-        err('H11', `${p}:${i + 1} 出现裸 SQL .prepare()；请收拢到 db.js（F 批）`);
+        err('H11', `${p}:${i + 1} 出现裸 SQL .prepare()；请收拢到 db.js 或 db/ 领域工厂`);
       }
     });
   }
