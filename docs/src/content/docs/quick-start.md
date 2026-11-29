@@ -118,7 +118,7 @@ sudo bash diting.sh --backup-schedule status
 
 ## 下一步
 
-- [服务端详细配置](/server/)
-- [受控端部署指南](/agent/)
-- [安全加固](/security/)
-- [安装指南 — 数据库管理](/install/#数据库管理)
+- [服务端详细配置](/diting/server/)
+- [受控端部署指南](/diting/agent/)
+- [安全加固](/diting/security/)
+- [安装指南 — 数据库管理](/diting/install/#数据库管理)

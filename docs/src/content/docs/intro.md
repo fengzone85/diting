@@ -56,5 +56,5 @@ DiTing 是一个纯状态监控方案，专注于「在线/负载/CPU/内存/硬
 
 ## 下一步
 
-- [快速开始](/quick-start/) — 5 分钟部署
-- [安全设计](/security/) — 了解威胁模型
+- [快速开始](/diting/quick-start/) — 5 分钟部署
+- [安全设计](/diting/security/) — 了解威胁模型

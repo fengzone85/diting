@@ -25,7 +25,7 @@ import { Card, CardGrid } from '@astrojs/starlight/components';
 
 ✅ 可以。受控端支持原生 systemd 部署，服务端支持原生 Node.js 部署。
 
-详见 [原生 Linux 部署](/native/)。
+详见 [原生 Linux 部署](/diting/native/)。
 
 ### Q: 手动改了 `/opt/diting-src` 里的文件，`--update-server` 之后全被覆盖了？
 

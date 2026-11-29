@@ -19,9 +19,9 @@ export default defineConfig({
         alt: '谛听 DiTing',
       },
       favicon: '/favicon.ico',
-      social: {
-        github: 'https://github.com/fengzone85/diting',
-      },
+      social: [
+        { icon: 'github', label: 'GitHub', href: 'https://github.com/fengzone85/diting' },
+      ],
       lastUpdated: true,
       sidebar: [
         {

@@ -52,7 +52,7 @@ npm start
 
 ## 受控端安装
 
-详见 [受控端部署](/agent/) 和 [原生 Linux 部署](/native/)。
+详见 [受控端部署](/diting/agent/) 和 [原生 Linux 部署](/diting/native/)。
 
 ## 数据库管理
 

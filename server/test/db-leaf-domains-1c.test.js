@@ -94,7 +94,9 @@ test('metrics：采样首末点、轻量列集、probes 与 heavy fallback 语�
 
   const probes = db.getMetricsProbesOne(a.id, T - H, 10);
   assert.ok(probes.length > 0 && probes.length <= 5);
-  assert.ok(probes.every((row) => points.includes(JSON.parse(row.probes).CM.ms)));
+  const probeRows = probes.map((row) => JSON.parse(row.probes).CM);
+  assert.equal(probeRows.reduce((sum, probe) => sum + probe.n_samp, 0), points.length);
+  assert.ok(probeRows.every((probe) => probe.ms >= points[0] && probe.ms <= points[points.length - 1]));
   assert.deepEqual(db.heavyQuerySync('probesOne', [a.id, T - H, 10]), probes);
   assert.ok(db.metricsProbesAll(T - H, 10).some((row) => row.agent_id === a.id));
   assert.ok(db.metricsSparklinesAllSampled(T - H, 10, T).some((row) => row.agent_id === a.id));

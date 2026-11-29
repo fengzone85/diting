@@ -36,7 +36,7 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Run npm audit (server)
         working-directory: server
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=moderate
       - name: Run server unit tests
         working-directory: server
         run: npm test 2>&1 | tee /tmp/server-tap.txt; exit ${PIPESTATUS[0]}
@@ -49,7 +49,7 @@ jobs:
       # 前端依赖此前没有扫描入口（server 侧早已有 audit），此处补齐。
       - name: Run npm audit (web)
         working-directory: server/web
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=moderate
       - name: Run web type check
         working-directory: server/web
         run: npm run typecheck
