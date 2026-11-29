@@ -77,7 +77,10 @@ test('对照组：auto_vacuum=NONE 时 incremental_vacuum 是 no-op（说明为�
 
 test('db.js：打开库时置位 auto_vacuum，prune 后调用 incremental_vacuum', () => {
   assert.match(DB_JS, /pragma\('auto_vacuum = INCREMENTAL'\)/, '打开库应置位 INCREMENTAL');
-  const pruneBody = DB_JS.slice(DB_JS.indexOf('const prune = ('), DB_JS.indexOf('const getAlertState'));
+  const pruneStart = DB_JS.indexOf('const prune = (');
+  const pruneEnd = DB_JS.indexOf('const tableExists = (', pruneStart);
+  assert.ok(pruneStart >= 0 && pruneEnd > pruneStart, '应能定位门面 prune 函数');
+  const pruneBody = DB_JS.slice(pruneStart, pruneEnd);
   assert.match(pruneBody, /db\.pragma\('incremental_vacuum'\)/, 'prune 删除后应做增量回收');
   assert.match(pruneBody, /if \(changes > 0\)/, '仅在确有删除时才回收，避免空转');
 });

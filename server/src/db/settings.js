@@ -107,28 +107,6 @@ module.exports = function createSettingsStore(db, { getConfig, setConfig, delete
     };
   }
 
-  function observedIntervalSec(agentId, windowMs) {
-    const since = Date.now() - (windowMs || 2 * 3600000);
-    const rows = db.prepare('SELECT ts FROM metrics WHERE agent_id=? AND ts>=? ORDER BY ts ASC').all(agentId, since);
-    if (rows.length < 3) {
-      try {
-        const row = db.prepare('SELECT interval FROM metrics WHERE agent_id=? AND interval>0 ORDER BY ts DESC LIMIT 1').get(agentId);
-        if (row && row.interval > 0) return row.interval;
-      } catch {}
-      return null;
-    }
-    const diffs = [];
-    for (let i = 1; i < rows.length; i++) {
-      const d = (rows[i].ts - rows[i - 1].ts) / 1000;
-      if (d > 0) diffs.push(d);
-    }
-    if (!diffs.length) return null;
-    diffs.sort((a, b) => a - b);
-    const mid = diffs.length >> 1;
-    const median = diffs.length % 2 ? diffs[mid] : (diffs[mid - 1] + diffs[mid]) / 2;
-    return Math.max(1, Math.round(median));
-  }
-
   function getAiConfig() {
     const def = {
       enabled: false,
@@ -213,7 +191,7 @@ module.exports = function createSettingsStore(db, { getConfig, setConfig, delete
   function setRestoreAuditReport(r) { setConfig(RESTORE_AUDIT_LAST_KEY, JSON.stringify(r || {})); }
 
   return {
-    getUiSettings, setUiSettings, getRetentionDays, resolveAlertThresholds, observedIntervalSec,
+    getUiSettings, setUiSettings, getRetentionDays, resolveAlertThresholds,
     getAiConfig, setAiConfig, clearAiApiKey, getAiState, setAiState,
     getBackupState, setBackupState,
     getRestoreAuditPending, setRestoreAuditPending, clearRestoreAuditPending,

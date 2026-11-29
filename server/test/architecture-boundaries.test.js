@@ -12,6 +12,7 @@ const MIGRATIONS_DIR = path.join(SRC, 'migrations');
 const DOMAINS = new Set([
   'config', 'artifacts', 'themes', 'ai-reports', 'audit',
   'identity', 'notifications', 'settings', 'restore-queries',
+  'metrics', 'agents', 'traffic-state',
 ]);
 
 function walk(dir) {
