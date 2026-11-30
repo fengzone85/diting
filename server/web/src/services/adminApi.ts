@@ -46,9 +46,9 @@ export const adminApi = {
 
   // 受控端自助注册令牌（SETUP_TOKEN，存库；明文只在生成/设置时回显一次）
   setupTokenStatus: () =>
-    api.get<{ configured: boolean; source: 'db' | 'env-migrated' | 'cleared' | 'none'; weak: boolean }>('/api/admin/setup-token'),
+    api.get<{ configured: boolean; source: 'db' | 'env-migrated' | 'cleared' | 'none'; weak: boolean }>('/api/setup-token'),
   setupTokenRotate: (action: 'generate' | 'set' | 'clear', token?: string) =>
-    api.post<{ ok: boolean; configured: boolean; token?: string }>('/api/admin/setup-token', { action, token }),
+    api.post<{ ok: boolean; configured: boolean; token?: string }>('/api/setup-token', { action, token }),
 
   // agents
   listAgents: () => api.get<Agent[]>('/api/agents'),

@@ -160,6 +160,33 @@ test('D5：生成令牌 → 明文只回显一次，库中可校验，弱令牌�
   assert.equal(set.body.token, 'good-token-7Kq2Xz9Rp4Wm');
 });
 
+test('D5：管理面 SETUP_TOKEN canonical 路径闭环与旧前端路径负向对照', async () => {
+  const oldStatus = await request(app).get('/api/admin/setup-token').set(admin);
+  const oldRotate = await request(app).post('/api/admin/setup-token').set(admin).send({ action: 'generate' });
+  assert.strictEqual(oldStatus.status, 404);
+  assert.strictEqual(oldRotate.status, 404);
+
+  const gen = await request(app).post('/api/setup-token').set(admin).send({ action: 'generate' });
+  assert.strictEqual(gen.status, 200);
+  assert.match(gen.body.token, /^[0-9a-f]{32}$/);
+
+  const status = await request(app).get('/api/setup-token').set(admin);
+  assert.strictEqual(status.status, 200);
+  assert.deepStrictEqual(status.body, { configured: true, source: 'db', weak: false });
+  assert.ok(!('token' in status.body), 'GET 不得回显明文');
+
+  const registered = await request(app).post('/api/setup/register').set(XFF)
+    .send({ name: 'canonical-path-node', setup_token: gen.body.token });
+  assert.strictEqual(registered.status, 200);
+  assert.strictEqual(registered.body.pending, true);
+
+  const clear = await request(app).post('/api/setup-token').set(admin).send({ action: 'clear' });
+  assert.strictEqual(clear.status, 200);
+  const blocked = await request(app).post('/api/setup/register').set(XFF)
+    .send({ name: 'after-canonical-clear', setup_token: gen.body.token });
+  assert.strictEqual(blocked.status, 403, '清除后旧令牌不得继续注册');
+});
+
 test('D5：管理面接口需要管理员权限', async () => {
   const r = await request(app).get('/api/setup-token').set(PROTO);
   assert.strictEqual(r.status, 401);

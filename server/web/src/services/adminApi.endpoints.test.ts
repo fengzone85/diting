@@ -44,10 +44,10 @@ const cases: Case[] = [
   { name: 'disable2FA', run: () => adminApi.disable2FA('123456'), method: 'POST', url: '/api/admin/2fa/disable', body: { code: '123456' } },
   { name: 'register', run: () => adminApi.register('st', 'admin', 'pw'), method: 'POST', url: '/api/setup/register', body: { setup_token: 'st', username: 'admin', password: 'pw' } },
   { name: 'generateAgent', run: () => adminApi.generateAgent('n1'), method: 'POST', url: '/api/setup/generate', body: { name: 'n1' } },
-  { name: 'setupTokenStatus', run: () => adminApi.setupTokenStatus(), method: 'GET', url: '/api/admin/setup-token' },
-  { name: 'setupTokenRotate generate', run: () => adminApi.setupTokenRotate('generate'), method: 'POST', url: '/api/admin/setup-token', body: { action: 'generate' } },
-  { name: 'setupTokenRotate set', run: () => adminApi.setupTokenRotate('set', 'abc'), method: 'POST', url: '/api/admin/setup-token', body: { action: 'set', token: 'abc' } },
-  { name: 'setupTokenRotate clear', run: () => adminApi.setupTokenRotate('clear'), method: 'POST', url: '/api/admin/setup-token', body: { action: 'clear' } },
+  { name: 'setupTokenStatus', run: () => adminApi.setupTokenStatus(), method: 'GET', url: '/api/setup-token' },
+  { name: 'setupTokenRotate generate', run: () => adminApi.setupTokenRotate('generate'), method: 'POST', url: '/api/setup-token', body: { action: 'generate' } },
+  { name: 'setupTokenRotate set', run: () => adminApi.setupTokenRotate('set', 'abc'), method: 'POST', url: '/api/setup-token', body: { action: 'set', token: 'abc' } },
+  { name: 'setupTokenRotate clear', run: () => adminApi.setupTokenRotate('clear'), method: 'POST', url: '/api/setup-token', body: { action: 'clear' } },
 
   // ---- agents ----
   { name: 'listAgents', run: () => adminApi.listAgents(), method: 'GET', url: '/api/agents' },

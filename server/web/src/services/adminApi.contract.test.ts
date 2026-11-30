@@ -84,6 +84,18 @@ describe('adminApi 契约：全部方法 → URL/Method', () => {
     await expectCall(() => adminApi.generateAgent('n1'), {
       url: '/api/setup/generate', method: 'POST', body: { name: 'n1' },
     });
+    await expectCall(() => adminApi.setupTokenStatus(), {
+      url: '/api/setup-token', method: 'GET',
+    });
+    await expectCall(() => adminApi.setupTokenRotate('generate'), {
+      url: '/api/setup-token', method: 'POST', body: { action: 'generate' },
+    });
+    await expectCall(() => adminApi.setupTokenRotate('set', 'token-7Kq2Xz9Rp4Wm'), {
+      url: '/api/setup-token', method: 'POST', body: { action: 'set', token: 'token-7Kq2Xz9Rp4Wm' },
+    });
+    await expectCall(() => adminApi.setupTokenRotate('clear'), {
+      url: '/api/setup-token', method: 'POST', body: { action: 'clear' },
+    });
     await expectCall(() => adminApi.listAgents(), { url: '/api/agents', method: 'GET' });
     await expectCall(() => adminApi.getAgent('agt_1'), { url: '/api/agents/agt_1', method: 'GET' });
     await expectCall(() => adminApi.createAgent({ name: 'n' }), {
