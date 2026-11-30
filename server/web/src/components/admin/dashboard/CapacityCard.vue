@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 资源容量卡（对齐参考面板的 resources 卡）：集群总核心 / 总内存 / 总磁盘
 import { computed } from 'vue';
-import { Cpu, HardDisk, Memory, Server } from '@icon-park/vue-next';
+import { Cpu, HardDisk, Memory, Server } from '../../icons';
 import WidgetShell from './WidgetShell.vue';
 import { useI18n } from '../../../composables/useI18n';
 import { formatBytes } from '../../../utils/format';

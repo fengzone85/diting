@@ -5,7 +5,7 @@ import type { Agent } from '../services/types';
 import { formatBytes, formatBitsPerSecond } from '../utils/format';
 import { providerAlias } from '../composables/useApp';
 import { useI18n } from '../composables/useI18n';
-import { ArrowUp, ArrowDown, Upload, Download } from '@icon-park/vue-next';
+import { ArrowUp, ArrowDown, Upload, Download } from './icons';
 
 const { t } = useI18n();
 

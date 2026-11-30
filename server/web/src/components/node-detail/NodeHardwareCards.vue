@@ -15,7 +15,7 @@ import {
   DashboardOne,
   ApplicationTwo,
   VideoOne,
-} from '@icon-park/vue-next';
+} from '../icons';
 import { t } from '../../composables/useI18n';
 import { formatBytes, formatBitsPerSecond, formatDuration, formatPercent } from '../../utils/format';
 import type { Agent } from '../../services/types';

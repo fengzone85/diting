@@ -10,7 +10,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router';
 import {
   DashboardOne, Monitor, Wallet, Robot, Log, Key, SettingTwo, LayoutTwo, Folder,
   Home, Logout, User, Alarm, Theme, Down,
-} from '@icon-park/vue-next';
+} from '../icons';
 import { useI18n } from '../../composables/useI18n';
 
 const props = defineProps<{

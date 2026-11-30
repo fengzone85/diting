@@ -16,7 +16,7 @@ import { aggregateNetworkRates } from '../utils/trafficRates';
 import {
   GridFour, ListTwo, LayoutOne, LayoutFour, ApplicationMenu, GridTwo, Search,
   Star, Server, Wifi, SpeedOne, Time, Wallet,
-} from '@icon-park/vue-next';
+} from '../components/icons';
 
 const { state, visibleAgents, groupedAgents, setLayout, setTemplate, setSearch, reorderAgents, isFavoriteNode } = useApp();
 const { t } = useI18n();

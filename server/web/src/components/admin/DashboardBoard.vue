@@ -7,7 +7,7 @@
 // - 布局写入服务端 ui.admin_dashboard_layout，全局生效
 // 卡片本体由父组件以「id + label + 组件」注入，本组件只管布局与交互。
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { GridFour, Refresh } from '@icon-park/vue-next';
+import { GridFour, Refresh } from '../icons';
 import { adminApi } from '../../services/adminApi';
 import { useI18n } from '../../composables/useI18n';
 import type { DashboardWidgetDef } from './dashboard/widgets';

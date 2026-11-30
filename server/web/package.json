@@ -14,7 +14,6 @@
     "build:no-clean": "vue-tsc -b && vite build && node scripts/patch-css.js"
   },
   "dependencies": {
-    "@icon-park/vue-next": "^1.4.2",
     "echarts": "^6.1.0",
     "qrcode": "^1.5.4",
     "vue": "^3.5.46",

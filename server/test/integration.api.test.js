@@ -3,7 +3,7 @@
 // 集成测试：对真实 Express app 发 HTTP 请求（supertest）。
 //
 // 运行前提（必须在 require('../server') 之前设置）：
-//   1. PORT=0            —— 随机端口，避免与 systemd 服务(8081)冲突；dotenv 不会覆盖已设 env
+//   1. PORT=0            —— 随机端口，避免与 systemd 服务(8081)冲突
 //   2. ADMIN_ALLOW_HTTP=1 —— 绕过 requireProto 的 HTTPS 强制（仅测试环境）
 //   3. ADMIN_TOKEN / READONLY_TOKEN —— 测试专用凭证（覆盖 .env 同名项）
 //   4. DB_PATH 指向 /tmp 临时库 —— 绝不触碰生产 monitor.db

@@ -13,10 +13,7 @@
 process.env.PORT = '0';
 process.env.ADMIN_ALLOW_HTTP = '1';
 process.env.DB_PATH = '/tmp/diting-install-wizard-test.db';
-// 显式置空而不是 delete：server.js 第一行 `require('dotenv').config()` 会读工作目录下的
-// 真实 .env（在部署机/生产树里跑测试时它确实存在），delete 之后会被 dotenv 重新填回，
-// 导致启动时把 ADMIN_TOKEN 迁进临时库、实例变成"已安装"，本文件所有"未安装"前提全废。
-// dotenv 不覆盖已存在的键，故留一个空串即可保持"未设置"语义（tokenIssue('') = missing）。
+// 显式置空，避免继承宿主 ADMIN_TOKEN 时将临时库标记为已安装。
 process.env.ADMIN_TOKEN = '';
 process.env.DITING_ENV_PATH = '/tmp/diting-install-wizard-test.env';
 

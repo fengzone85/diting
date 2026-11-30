@@ -2,7 +2,7 @@
 // 节点切换栏：返回首页 / 收藏 / 上一个 / 下拉 / 下一个。
 import { computed } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
-import { Star, ArrowLeft, ArrowRight } from '@icon-park/vue-next';
+import { Star, ArrowLeft, ArrowRight } from '../icons';
 import { t } from '../../composables/useI18n';
 import { isFavoriteNode, toggleFavoriteNode } from '../../composables/useApp';
 import type { Agent } from '../../services/types';

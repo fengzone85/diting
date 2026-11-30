@@ -1,6 +1,3 @@
-// DITING_ENV_FILE：显式指定环境文件（运行目录分离后生产指向仓库树外的 server-data/.env）；
-// 未设置时保持默认（cwd/.env），Docker 与手工调试行为不变。
-require('dotenv').config({ path: process.env.DITING_ENV_FILE || '.env' });
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');

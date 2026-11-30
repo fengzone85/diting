@@ -8,11 +8,10 @@ User=feng
 # 运行目录分离（L2，2026-11-12）：运行副本与配置均在仓库树外——
 #   代码+依赖+构建产物 = /data/simple-probe-data/server-data/app（`diting.sh --deploy-server` 同步）
 #   配置 .env          = /data/simple-probe-data/server-data/.env（0600）
-# `-` 前缀表示文件缺失时不阻断启动（server.js 的 dotenv 仍有兜底）。
+# `-` 前缀表示文件缺失时不阻断启动，服务可仅依赖显式 Environment 配置。
 EnvironmentFile=-/data/simple-probe-data/server-data/.env
-# DITING_ENV_FILE（P0-1）：让 server.js 的 dotenv 回退与 .env 权限自检（server.js:194）
-# 拿到真实环境文件路径。不设时自检退到运行副本目录 app/.env（不存在）→ 被 catch
-# 静默跳过，权限过松告警永不触发。
+# DITING_ENV_FILE（P0-1）：为 .env 权限自检提供真实路径；不参与环境加载。
+# 不设时自检退到运行副本目录 app/.env（不存在）→ 被 catch 静默跳过。
 Environment=DITING_ENV_FILE=/data/simple-probe-data/server-data/.env
 WorkingDirectory=/data/simple-probe-data/server-data/app
 ExecStart=/usr/local/bin/node server.js

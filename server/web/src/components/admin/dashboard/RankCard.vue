@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 排行卡（对齐参考面板的 CPU / 内存 / 磁盘排行卡）：名称 + 数值 + 进度条 + 明细
 import type { Component } from 'vue';
-import { ChartLine } from '@icon-park/vue-next';
+import { ChartLine } from '../../icons';
 import WidgetShell from './WidgetShell.vue';
 import { useI18n } from '../../../composables/useI18n';
 

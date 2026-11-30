@@ -10,7 +10,7 @@ import { adminApi } from '../../services/adminApi';
 import { apiErrorMessage } from '../../utils/apiError';
 import { useI18n } from '../../composables/useI18n';
 import type { AgentArtifact } from '../../services/types';
-import { Delete, Refresh, Upload } from '@icon-park/vue-next';
+import { Delete, Refresh, Upload } from '../../components/icons';
 
 const { t } = useI18n();
 

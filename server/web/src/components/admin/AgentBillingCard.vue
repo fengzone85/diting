@@ -3,7 +3,7 @@
 // 价格（0 不显示 / -1 免费）、货币（9 种）、计费周期（-1 一次性 / 0 白嫖 / >0 天数）、
 // 到期时间、自动续费（附续费规则提示）。卡片内直接可编辑并保存。
 import { computed, nextTick, onBeforeUnmount, reactive, ref } from 'vue';
-import { Ticket } from '@icon-park/vue-next';
+import { Ticket } from '../icons';
 import type { Agent } from '../../services/types';
 import { adminApi } from '../../services/adminApi';
 import { apiErrorMessage } from '../../utils/apiError';

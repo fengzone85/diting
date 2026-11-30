@@ -3,7 +3,7 @@
 import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 import AgentBillingCard from '../AgentBillingCard.vue';
-import { Delete, FileText, Refresh, Remind, Time } from '@icon-park/vue-next';
+import { Delete, FileText, Refresh, Remind, Time } from '../../icons';
 import { useI18n } from '../../../composables/useI18n';
 import { formatBytes, formatDuration } from '../../../utils/format';
 import { isOlderVersion } from '../../../utils/version';

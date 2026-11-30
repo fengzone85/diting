@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
-import { Logout } from '@icon-park/vue-next';
+import { Logout } from './icons';
 import { useI18n } from '../composables/useI18n';
 import { useTheme } from '../composables/useTheme';
 import type { PublicMeta } from '../services/types';
@@ -59,8 +59,8 @@ const pickTheme = (mode: 'auto' | 'light' | 'dark') => {
   themeMenu.value = false;
 };
 
-function switchLang() {
-  setLocale(locale.value === 'zh-CN' ? 'en-US' : 'zh-CN');
+async function switchLang() {
+  await setLocale(locale.value === 'zh-CN' ? 'en-US' : 'zh-CN');
 }
 
 const themeIcon = computed(() => {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 顶部计费四卡：节点价格 / 月均支出 / 剩余时间 / 剩余价值（对齐参考面板顶部统计卡）。
 import { computed, markRaw } from 'vue';
-import { Ticket, ShoppingBag, Time, Wallet } from '@icon-park/vue-next';
+import { Ticket, ShoppingBag, Time, Wallet } from '../icons';
 import { t } from '../../composables/useI18n';
 import { formatCurrency, formatRemaining } from '../../utils/format';
 import type { Agent } from '../../services/types';

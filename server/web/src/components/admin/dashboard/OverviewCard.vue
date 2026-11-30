@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 上线概览卡（对齐参考面板的 overview 卡）：在线率圆环 + 健康结论 + 在线/离线数
 import { computed } from 'vue';
-import { Dashboard } from '@icon-park/vue-next';
+import { Dashboard } from '../../icons';
 import WidgetShell from './WidgetShell.vue';
 import { useI18n } from '../../../composables/useI18n';
 

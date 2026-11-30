@@ -1,13 +1,13 @@
 import { ref } from 'vue';
-import { zhCN } from '../utils/i18n/zh-CN';
-import { enUS } from '../utils/i18n/en-US';
-
 export type Locale = 'zh-CN' | 'en-US';
+type Dictionary = Record<string, string>;
 
-const dictionaries: Record<Locale, Record<string, string>> = {
-  'zh-CN': zhCN,
-  'en-US': enUS,
+const loaders: Record<Locale, () => Promise<Dictionary>> = {
+  'zh-CN': () => import('../utils/i18n/zh-CN').then((module) => module.zhCN),
+  'en-US': () => import('../utils/i18n/en-US').then((module) => module.enUS),
 };
+
+const dictionaries: Partial<Record<Locale, Dictionary>> = {};
 
 function detectLocale(): Locale {
   const stored = localStorage.getItem('diting.lang');
@@ -18,15 +18,21 @@ function detectLocale(): Locale {
 
 export const locale = ref<Locale>(detectLocale());
 
-// 初始化即同步 <html lang>（index.html 静态兜底已是 zh-CN，此处按 detectLocale
-// 结果覆盖）：CJK 字体回退的 per-language 优先级与读屏发音都依赖它。
-// 此前只有手动切换语言（setLocale）时才更新，默认加载路径下 DOM lang 一直不对。
-if (typeof document !== 'undefined') {
-  document.documentElement.lang = locale.value === 'zh-CN' ? 'zh-CN' : 'en';
+async function loadDictionary(next: Locale): Promise<Dictionary> {
+  dictionaries[next] ??= await loaders[next]();
+  return dictionaries[next];
 }
 
+export async function initI18n(): Promise<void> {
+  await loadDictionary(locale.value);
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = locale.value === 'zh-CN' ? 'zh-CN' : 'en';
+  }
+}
+
+// 键集合由 coverage test 锁定；英文按需加载，不为了兜底预取中文包。
 function lookup(key: string): string {
-  return dictionaries[locale.value][key] ?? dictionaries['zh-CN'][key] ?? key;
+  return dictionaries[locale.value]?.[key] ?? dictionaries['zh-CN']?.[key] ?? key;
 }
 
 export function t(key: string, vars?: Record<string, string | number>): string {
@@ -39,7 +45,13 @@ export function t(key: string, vars?: Record<string, string | number>): string {
   return str;
 }
 
-export function setLocale(next: Locale) {
+let localeRequest = 0;
+
+export async function setLocale(next: Locale): Promise<void> {
+  const request = ++localeRequest;
+  const dictionary = await loadDictionary(next);
+  if (request !== localeRequest) return;
+  dictionaries[next] = dictionary;
   locale.value = next;
   localStorage.setItem('diting.lang', next);
   document.documentElement.lang = next === 'zh-CN' ? 'zh-CN' : 'en';

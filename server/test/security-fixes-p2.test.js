@@ -18,9 +18,7 @@ process.env.PORT = '0';
 process.env.ADMIN_ALLOW_HTTP = '1';
 process.env.ADMIN_TOKEN = 'sectest2-admin-token-0123456789abcdef';
 process.env.DB_PATH = '/tmp/diting-security-fixes-p2-test.db';
-// 禁服真实通知：仓库 .env 含 SMTP 占位符，dotenv 会把它注入 env 并激活邮件通道，
-// 导致测试真实联网连接 smtp.qq.com（认证失败、拖慢、污染）。dotenv 不覆盖已设
-// env，故在此显式置空——getNotifyConfig 的环境变量默认值随之失效，邮件通道关闭。
+// 显式关闭通知通道，避免测试继承宿主 SMTP 配置。
 process.env.SMTP_USER = '';
 process.env.SMTP_PASS = '';
 

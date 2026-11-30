@@ -10,10 +10,9 @@
 process.env.PORT = '0';
 process.env.ADMIN_ALLOW_HTTP = '1';   // 只测 Token 口径，不测 HTTPS 强制
 process.env.DB_PATH = '/tmp/diting-metrics-token-test.db';
-// 置空而非 delete：dotenv 只填充"未定义"的键，delete 会让 server/.env 里的真实
-// ADMIN_TOKEN 被读进来并迁移入库，导致本文件首个用例（未初始化）失真。
-process.env.ADMIN_TOKEN = '';          // 首次启动为未初始化，由用例写入哈希
-// 禁服真实通知（与 security-fixes-p2.test.js 同因）：避免 dotenv 注入的 SMTP 占位符联网。
+// 显式置空，确保继承宿主环境时首用例仍为未初始化。
+process.env.ADMIN_TOKEN = '';
+// 显式关闭通知通道，避免测试继承宿主 SMTP 配置。
 process.env.SMTP_USER = '';
 process.env.SMTP_PASS = '';
 

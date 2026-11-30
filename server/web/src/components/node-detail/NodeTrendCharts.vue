@@ -3,7 +3,7 @@
 import { computed, markRaw } from 'vue';
 import ChartLatency from '../ChartLatency.vue';
 import ChartLatencyDual from '../ChartLatencyDual.vue';
-import { Cpu, Memory, HardDisk, DashboardOne, Thermometer, Switch } from '@icon-park/vue-next';
+import { Cpu, Memory, HardDisk, DashboardOne, Thermometer, Switch } from '../icons';
 import { t } from '../../composables/useI18n';
 import { CHART_RANGES } from '../../composables/useNodeDetail';
 import { formatBytes, formatPercent } from '../../utils/format';
