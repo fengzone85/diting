@@ -8,7 +8,7 @@
 #   - 网络：必须 --network host，否则 /proc/net/dev 读到的是容器视角。
 #   - 安全：scratch + USER 1000 + compose 里 cap_drop ALL + no-new-privileges。
 #     纯 TCP 探测不需要 NET_RAW（不引 ICMP），比 Python 版（ping 需 NET_RAW）更小权限面。
-FROM golang:1.22-alpine AS build
+FROM golang:1.27.4-alpine AS build
 WORKDIR /src
 COPY go.mod ./
 COPY . .
