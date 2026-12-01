@@ -56,6 +56,9 @@ server {
 
     # 安全响应头（certbot --nginx 生成 443 server 块时会继承这些 location，
     # 因此 HSTS 在 HTTPS 下自动生效；HTTP 下浏览器会忽略 HSTS，无害）
+    #
+    # 静态资源缓存由 Node 下发（/assets/* 返回 public, max-age=31536000, immutable），
+    # 这里不要 add_header Cache-Control —— 会与 Node 响应头重复或互相覆盖。
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "DENY" always;
     add_header Strict-Transport-Security "max-age=31536000" always;

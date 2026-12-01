@@ -312,3 +312,33 @@ AGENT_SSH  = 【选填：受控端 SSH 列表，逗号分隔；留空则跳过�
 ````
 
 提示词覆盖不到的（AI 无 SSH 时）：源站反代与 `TRUST_PROXY`（§3）、受控端迁移（§4）——按对应章节手工完成，或把 SSH 访问补进变量再跑一轮。
+## 10. 静态资源与缓存
+
+`/assets/*` 是 Vite 构建产物独占目录（`server/web/scripts/clean-assets.js` 每次构建前全量清空），文件名带 content hash，源站由 Node 下发：
+
+```text
+Cache-Control: public, max-age=31536000, immutable
+```
+
+因此 **CF 默认静态缓存策略即可命中，无需任何 Cache Rules**；HTML、API、`/custom.css`、`/themes/*` 与根静态图仍为 `no-store`/`max-age=0`，不受影响。
+
+### 10.1 验收
+
+```bash
+# 取首页真实引用（hash 每次发版变化）
+P=$(curl -s https://<域名>/ | grep -oE '/assets/[A-Za-z0-9._-]+\.js' | head -1)
+curl -sI "https://<域名>$P" | grep -iE 'cache-control|cf-cache-status'   # 首次 MISS 或 REVALIDATED
+curl -sI "https://<域名>$P" | grep -iE 'cache-control|cf-cache-status'   # 第二次应为 HIT
+curl -sI "https://<域名>/" | grep -i cf-cache-status                      # 仍 DYNAMIC
+curl -sI "https://<域名>/api/version" | grep -i cf-cache-status           # 仍 DYNAMIC
+```
+
+浏览器 DevTools 二次刷新应看到 JS/CSS 的 `(disk cache)` / `(memory cache)`。
+
+### 10.2 发布与排障
+
+- **发版不需要 purge**：资源名 hash 变化，HTML 每次回源引用新文件；旧 hash 不再被请求。
+- 若二次请求仍 `BYPASS`：先确认源站响应头确为 `immutable`（绕过 CF 直连源站 `curl -sI http://127.0.0.1:8081/assets/<file>`），再查 CF 是否有自定义规则把 `/assets/*` 排除缓存。
+- 不要开 Rocket Loader（延迟 SPA 脚本执行，首屏更慢）；Auto Minify 对已压缩产物无收益。
+- 冷启动（首次 MISS）仍受源站回源延迟影响，缓存只解决重复访问。
+- nginx 侧不要重复 `add_header Cache-Control`（会与 Node 头重复或覆盖，见 `nginx/monitor.conf.example` 注释）。

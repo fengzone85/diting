@@ -636,7 +636,20 @@ app.use((req, res, next) => {
   }
   next();
 });
-app.use(express.static(path.join(__dirname, 'public')));
+const PUBLIC_DIR = path.join(__dirname, 'public');
+app.use(express.static(PUBLIC_DIR, {
+  // 浏览器/CDN 长缓存：仅 /assets/ —— 该目录由 server/web/scripts/clean-assets.js
+  // 在每次构建前全量清空，是 Vite 构建产物独占目录，文件名带 content hash。
+  // 其余文件（index.html、logo.png、flags/、themes/）无 hash，仍由上方中间件
+  //（本文件 no-store 段）保持 no-store，避免更新后不生效。
+  setHeaders(res, filePath) {
+    if (filePath.startsWith(path.join(PUBLIC_DIR, 'assets') + path.sep)) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.removeHeader('Pragma');
+      res.removeHeader('Expires');
+    }
+  }
+}));
 
 // 第三方社区主题兼容兜底：第三方主题硬编码以根路径
 // /images/logo/* 与 /images/flags/* 取 OS logo / 国旗，而 diting 原生将其平铺在
