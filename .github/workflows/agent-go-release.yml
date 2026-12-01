@@ -27,9 +27,9 @@ jobs:
           - { goos: linux,   goarch: arm64, ext: '' }
           - { goos: windows, goarch: amd64, ext: '.exe' }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: '1.27.4'
 
@@ -70,7 +70,7 @@ jobs:
         run: bash ../scripts/sign-agent-release.sh dist
 
       - name: Upload to release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             agent-go/dist/*
@@ -85,14 +85,14 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
       # 双轨凭据：配了 GHCR_TOKEN（classic PAT with write:packages）则优先使用，
       # 否则回退 GITHUB_TOKEN（需 repo Settings → Actions → General →
       # Workflow permissions = Read and write 才能推包）。
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
