@@ -382,8 +382,13 @@ node scripts/cf-cache.mjs check --base https://<域名> --strict  # 不同边缘
 
 覆盖：HTML 仍 `max-age=0` 未被长缓存、`/assets/*` 为 `immutable` 且二次 `HIT`、HTML 引用的 asset 仍 200（防旧 HTML 指向已删 hash）、`/api/version` 仍 `DYNAMIC`。
 
-**风险与回滚**
+**purge 是可选动作（默认不必需）**
 
-- 风险：Edge TTL 窗口内用户可能拿到旧 HTML；若该次部署删掉了旧 hash 且 purge 未执行，会 404。因此顺序固定为「部署成功 → purge」，且 `check` 会兜底发现。
-- 回滚：禁用该 Cache Rule，HTML 立即恢复 `DYNAMIC`（等价于当前行为）；不需要清 assets。
-- 不建议把 Edge TTL 设得比发布频率还长；30 s 是为了兼顾命中与新鲜度。
+- 构建已保留两代历史产物（见 [静态资源与缓存](/diting/static-assets/) 第 2 节），边缘上的旧 HTML 引用的旧 hash 仍可命中，**不会 404**。因此「部署后必须 purge」不再是硬要求，purge 只用于「希望新 HTML 立刻生效」的场景，也不需要为它配置任何 token。
+- 只有在关闭产物保留、或把 HTML Edge TTL 配到超过两个发版周期时，才需要把 purge 当成必做步骤。
+- `check` 的「HTML 引用的 asset 仍可访问」在两种模式下都是兜底断言。
+
+**回滚**
+
+- 禁用该 Cache Rule，HTML 立即恢复 `DYNAMIC`（等价于只缓存 assets 的行为）；不需要清 assets。
+- 不建议把 Edge TTL 设得比发布频率还长；30 s 是为了兼顾命中与新鲜度（有产物保留时可放宽到分钟级）。

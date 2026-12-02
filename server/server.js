@@ -639,7 +639,8 @@ app.use((req, res, next) => {
 const PUBLIC_DIR = path.join(__dirname, 'public');
 app.use(express.static(PUBLIC_DIR, {
   // 浏览器/CDN 长缓存：仅 /assets/ —— 该目录由 server/web/scripts/clean-assets.js
-  // 在每次构建前全量清空，是 Vite 构建产物独占目录，文件名带 content hash。
+  // 在每次构建前轮转（当前产物 → assets-prev → assets-prev2），是 Vite 构建产物
+  // 独占目录，文件名带 content hash。
   // 其余文件（index.html、logo.png、flags/、themes/）无 hash，仍由上方中间件
   //（本文件 no-store 段）保持 no-store，避免更新后不生效。
   setHeaders(res, filePath) {
@@ -650,6 +651,35 @@ app.use(express.static(PUBLIC_DIR, {
     }
   }
 }));
+
+// 旧版本产物回退：构建保留两代（assets-prev / assets-prev2）后，CDN 边缘或浏览器
+// 缓存的旧 HTML 仍能取到对应 hash —— 因此发版不需要 CDN purge，也不需要用户配置
+// 任何 token。只接受单层安全文件名，防止路径穿越。
+const ASSET_PREV_DIRS = [
+  path.join(PUBLIC_DIR, 'assets-prev'),
+  path.join(PUBLIC_DIR, 'assets-prev2'),
+];
+app.use((req, res, next) => {
+  if (!req.path.startsWith('/assets/')) return next();
+  const rel = req.path.slice('/assets/'.length);
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(rel)) return next();
+  for (const dir of ASSET_PREV_DIRS) {
+    const full = path.join(dir, rel);
+    if (!full.startsWith(dir + path.sep)) continue;
+    let st;
+    try {
+      st = fs.statSync(full);
+    } catch {
+      continue;
+    }
+    if (!st.isFile()) continue;
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.removeHeader('Pragma');
+    res.removeHeader('Expires');
+    return res.sendFile(full);
+  }
+  return next();
+});
 
 // 第三方社区主题兼容兜底：第三方主题硬编码以根路径
 // /images/logo/* 与 /images/flags/* 取 OS logo / 国旗，而 diting 原生将其平铺在

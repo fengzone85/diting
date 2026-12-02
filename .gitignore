@@ -4,6 +4,7 @@ node_modules/
 .env
 # 前端构建产物（Vite 输出，部署端 npm run build 重新生成）
 server/public/assets/
+server/public/assets-prev*/
 server/public/index.html
 # 部署写入的版本信息（diting.sh）
 server/build_time.txt
