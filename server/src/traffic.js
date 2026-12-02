@@ -83,6 +83,7 @@ const emptyState = (agentId) => ({
 const bootPartOf = (epoch) => String(epoch || '').split('/')[0];
 
 // 输入 state 会被原地更新；report 为 validateReport 之后的对象（net_rx/net_tx/month_rotate 可空）。
+// [gate-verify] 临时注释，用于验证非 docs PR 的 gate 跳过路径，随后关闭该 PR。
 // 返回 { has_counter, used_rx, used_tx }；调用方负责把 used_* 回写到 metrics.net_*_month。
 function accumulate(state, agent, report, nowMs, tzOffsetHours = 0) {
   if (report && report.net_valid === false) {
