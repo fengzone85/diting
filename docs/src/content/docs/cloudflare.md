@@ -342,3 +342,46 @@ curl -sI "https://<域名>/api/version" | grep -i cf-cache-status           # �
 - 不要开 Rocket Loader（延迟 SPA 脚本执行，首屏更慢）；Auto Minify 对已压缩产物无收益。
 - 冷启动（首次 MISS）仍受源站回源延迟影响，缓存只解决重复访问。
 - nginx 侧不要重复 `add_header Cache-Control`（会与 Node 头重复或覆盖，见 `nginx/monitor.conf.example` 注释）。
+
+### 10.3 HTML 边缘短缓存（已在 tz.222.blue 启用）
+
+`/assets/*` 命中后，每次导航仍要回源取 1.5 KB HTML（国内到 LAX 往返约 0.5 s）。把 HTML 也放到边缘缓存 30 s，可再省这一段；代价是**部署后的旧 HTML 窗口**，所以必须先具备 purge。
+
+> 2026-12-02 已在 `tz.222.blue` 启用：Cache Ruleset `0afab8a7…`、规则 `53c83bd7…`（表达式仅匹配该主机的 `/` 与 `*.html`，Edge TTL 30 s / Browser TTL 跟随源站），Tiered Cache 与 Smart 拓扑均为 on。实测荷兰视角同连接第二次 HTML 请求 **0.029 s**（改前 `DYNAMIC` 约 0.80 s），`/admin` 等深链仍 `DYNAMIC`。
+
+**控制台配置（免费版可用）**
+
+1. Caching → Cache Rules → Create rule
+   - 表达式：`(http.request.uri.path eq "/") or ends_with(http.request.uri.path, ".html")`
+   - Cache eligibility：Eligible for cache
+   - Edge TTL：**30 seconds**（Override origin）
+   - Browser TTL：Respect origin（浏览器仍是 `max-age=0`，每次导航会向边缘校验）
+   - 其它保持默认（`/api/*`、`/themes/*`、`/custom.css` 不匹配该表达式）
+2. 可选（全套餐免费）：Caching → Tiered Cache → 开启并使用 **Smart** 拓扑；源站在 Oracle Cloud，可在 Tiered Cache 的 Origin Configuration 里设置 **Cloud Region Hint**（全套餐免费），让上层级就近。
+
+**部署后必须 purge**
+
+```bash
+# 先看会清理什么（默认 dry-run，不联网）
+node scripts/cf-cache.mjs purge --base https://<域名>
+
+# 真正调用（需要 CF_API_TOKEN: Zone→Cache Purge→Edit 与 CF_ZONE_ID）
+CF_API_TOKEN=... CF_ZONE_ID=... node scripts/cf-cache.mjs purge --base https://<域名> --apply
+```
+
+只清理 `/` 与 `/index.html`，**禁止 Purge Everything**（会连同已被长缓存的 assets 一起清空，反而制造回源风暴）。
+
+**巡检（无需凭据，可放 cron 或发布流水线）**
+
+```bash
+node scripts/cf-cache.mjs check --base https://<域名>          # 11 项断言
+node scripts/cf-cache.mjs check --base https://<域名> --strict  # 不同边缘节点首次 MISS 也算失败
+```
+
+覆盖：HTML 仍 `max-age=0` 未被长缓存、`/assets/*` 为 `immutable` 且二次 `HIT`、HTML 引用的 asset 仍 200（防旧 HTML 指向已删 hash）、`/api/version` 仍 `DYNAMIC`。
+
+**风险与回滚**
+
+- 风险：Edge TTL 窗口内用户可能拿到旧 HTML；若该次部署删掉了旧 hash 且 purge 未执行，会 404。因此顺序固定为「部署成功 → purge」，且 `check` 会兜底发现。
+- 回滚：禁用该 Cache Rule，HTML 立即恢复 `DYNAMIC`（等价于当前行为）；不需要清 assets。
+- 不建议把 Edge TTL 设得比发布频率还长；30 s 是为了兼顾命中与新鲜度。
