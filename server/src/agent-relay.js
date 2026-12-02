@@ -310,7 +310,7 @@ async function prepare(key, wantSha) {
   }
   if (sigRes.body.length > MAX_SIG_BYTES) throw new RelayError(502, 'sig_too_large');
 
-  let ok = false;
+  let ok;
   try {
     ok = crypto.verify(null, res.body, verifyKey, sigRes.body);
   } catch {

@@ -1075,7 +1075,7 @@ try {
     };
     const send = () => {
       if (closed || res.writableEnded || !publicSnapStr) return;
-      let ok = false;
+      let ok;
       try { ok = res.write('data: ' + publicSnapStr + '\n\n'); } catch { ok = false; }
       // 背压：write 返回 false 且 socket 缓冲超上限 → 客户端不读，断连自保
       if (!ok && res.socket && res.socket.writableLength > SSE_MAX_BUFFER_BYTES) {

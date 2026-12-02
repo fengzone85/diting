@@ -437,7 +437,7 @@ router.get('/records/ping', guard, asyncHandler(async (req, res) => {
     const tasks = new Map();      // task_id -> {id,name,interval,loss}
     const records = [];           // {task_id,time,value}
     for (const m of probeRows) {
-      let probes = null;
+      let probes;
       try { probes = m.probes ? JSON.parse(m.probes) : null; } catch { probes = null; }
       if (!probes || typeof probes !== 'object') continue;
       // M-01：diting 实际入库的是「对象」格式（validate.js 校验并写为

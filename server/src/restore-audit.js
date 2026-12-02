@@ -81,8 +81,8 @@ const RETENTION_MAX_BUCKETS = 8;
 function checkRetention(now) {
   const retentionDays = db.getRetentionDays();
   const cutoff = now - retentionDays * 86400000;
-  let total = 0;
-  let stats = { n: 0, mn: 0, mx: 0 };
+  let total;
+  let stats;
   try {
     const r = db.auditMetricsStats(cutoff);
     total = r.total;
@@ -197,7 +197,7 @@ function checkFolding() {
 //    判定 max(3 × 实际上报间隔, 1h)，命中则重置基线（不计入 used_*）。
 function checkTrafficGap(now) {
   if (!tableExists('traffic_state')) return check('traffic_gap', 'skipped', { reason: 'no_traffic_table' });
-  let rows = [];
+  let rows;
   try {
     rows = db.auditTrafficState();
   } catch (e) {
@@ -252,7 +252,7 @@ function checkSoftDeleted(now) {
   if (!tableColumns('agents').includes('deleted_at')) {
     return check('soft_deleted', 'skipped', { reason: 'soft_delete_not_enabled' });
   }
-  let expired = 0;
+  let expired;
   try {
     expired = db.auditExpiredDeleted(now - SOFT_DELETE_GRACE_MS);
   } catch (e) {

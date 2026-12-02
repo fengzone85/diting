@@ -109,7 +109,7 @@ module.exports = function createNotificationsStore(db, { getConfig, setConfig })
   const deleteGroupAlertOverride = (grp) => stmts.deleteGroupAlertOverride.run(grp || '').changes > 0;
 
   function channelOut(r) {
-    let config = {};
+    let config;
     try { config = JSON.parse(r.config || '{}'); } catch { config = {}; }
     return {
       id: r.id,
@@ -160,7 +160,7 @@ module.exports = function createNotificationsStore(db, { getConfig, setConfig })
   }
 
   function groupOut(g) {
-    let events = [];
+    let events;
     try { events = JSON.parse(g.events || '[]'); } catch { events = []; }
     return {
       id: g.id,
@@ -220,7 +220,7 @@ module.exports = function createNotificationsStore(db, { getConfig, setConfig })
   function listEnabledChannelsForEvent(event) {
     const groupIds = new Set();
     for (const g of stmts.listEnabledGroupsForEvent.all()) {
-      let events = [];
+      let events;
       try { events = JSON.parse(g.events || '[]'); } catch { events = []; }
       if (events.includes('*') || events.includes(event)) groupIds.add(g.id);
     }

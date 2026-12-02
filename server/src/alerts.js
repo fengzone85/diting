@@ -406,10 +406,10 @@ async function runDailyChecks() {
 // 服务端无法读取 agent 侧 SLOW_INTERVAL（agent 侧 env），改用观测到的相邻 ts 中位数：
 // 阈值 < 2× 观测间隔时平稳期必然周期性误报离线——显式告警而非静默误报。
 function checkOfflineThresholdSanity() {
-  let offlineSec = 60;
+  let offlineSec;
   try { offlineSec = db.resolveAlertThresholds().offline_sec; } catch { return; }
   for (const a of db.getMonitoredAgents()) {
-    let sec = null;
+    let sec;
     try { sec = db.observedIntervalSec(a.id); } catch { continue; }
     if (sec && offlineSec < sec * 2) {
       console.warn(`[alerts] 离线阈值 ${offlineSec}s 小于 agent ${a.name}(${a.id}) 观测上报间隔 ${sec}s 的 2 倍——平稳期将周期性误报离线。请调大「设置中心离线阈值」或 OFFLINE_THRESHOLD_SEC。`);

@@ -47,7 +47,7 @@ function sanitizeExpected(raw) {
 
 // 读期望版本（存 admin_config，值是 JSON 串）。库中无值/值损坏 → 空期望（不做对照）。
 function readExpected(db) {
-  let raw = null;
+  let raw;
   try { raw = db.getConfig(EXPECTED_CONFIG_KEY); } catch { raw = null; }
   if (!raw) return { version: '', sha: '' };
   try {

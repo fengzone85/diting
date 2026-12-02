@@ -63,9 +63,9 @@ function computeLevel({ rows, bytes, max_rows, max_bytes }) {
 }
 
 function measure() {
-  let rows = 0;
+  let rows;
   try { rows = db.countMetricsRows(); } catch { rows = 0; }
-  let bytes = 0;
+  let bytes;
   try { bytes = fs.statSync(db.db.name).size; } catch { bytes = 0; }
   return { rows, bytes };
 }

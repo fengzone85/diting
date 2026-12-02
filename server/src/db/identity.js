@@ -41,7 +41,7 @@ module.exports = function createIdentityStore(db, hashToken, { getConfig, setCon
   const genApiTokenId = () => 'tok_' + crypto.randomBytes(6).toString('hex');
 
   function apiTokenOut(r) {
-    let agentIds = [];
+    let agentIds;
     try { agentIds = JSON.parse(r.agent_ids || '[]'); } catch { agentIds = []; }
     return {
       id: r.id,

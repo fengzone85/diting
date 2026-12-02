@@ -449,7 +449,7 @@ async function fetchOfficialBinary(os, arch) {
     };
   }
   const local = sha256(bin);
-  let officialSha = '';
+  let officialSha;
   try {
     const out = await relay.prepare(key, true);
     officialSha = out.buf.toString('utf8').trim().split(/\s+/)[0].toLowerCase();
@@ -486,10 +486,10 @@ async function createPackage(opts = {}) {
 
   const source = opts.source || {};
   const kind = String(source.kind || '');
-  let binary = null;      // Buffer：包内二进制
-  let binarySha = '';     // 二进制 sha256
-  let sourceRef = '';     // 库中记录的来源标识（artifact_id 或 官方 tag#artifact_id）
-  let sourceNote = '';
+  let binary;      // Buffer：包内二进制
+  let binarySha;     // 二进制 sha256
+  let sourceRef;     // 库中记录的来源标识（artifact_id 或 官方 tag#artifact_id）
+  let sourceNote;
   let officialVerified = false;
 
   if (kind === 'artifact') {
@@ -536,7 +536,6 @@ async function createPackage(opts = {}) {
     }
     binary = r.buf;
     binarySha = r.sha256;
-    sourceRef = r.tag || '';
     sourceNote = `official ${r.tag || ''}${r.verified ? ' (sha256 已交叉校验)' : ' (仅验签)'}`;
     officialVerified = !!r.verified;
     // 官方资产同样转存为 artifact ⇒ 分发包与 artifact 同源，内容寻址天然去重

@@ -38,7 +38,7 @@ function daysUntil(dateStr?: string) {
 function probeTargets() {
   const p = props.agent.probes;
   if (!p) return [];
-  let parsed: Record<string, { ts?: number; ms?: number; ok?: boolean; loss?: number }> | null = null;
+  let parsed: Record<string, { ts?: number; ms?: number; ok?: boolean; loss?: number }> | null;
   if (typeof p === 'string') {
     try { parsed = JSON.parse(p); } catch { return []; }
   } else {

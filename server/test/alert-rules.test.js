@@ -137,7 +137,7 @@ test('known 语义：null 样本不参与判定；已知样本不足 2 个既不
 
   // 已有告警态 + 全为 null → 不判定，因此不应发恢复/清状态
   db.setAlertState(a.id, 'temp', NOW - 1000);
-  r = await alerts.checkAgent({ id: a.id, name: 'known-node', last_seen: NOW }, NOW);
+  await alerts.checkAgent({ id: a.id, name: 'known-node', last_seen: NOW }, NOW);
   assert.ok(db.getAlertState(a.id, 'temp'), '缺数据不应被当成恢复');
 });
 

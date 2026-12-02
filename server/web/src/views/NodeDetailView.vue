@@ -42,7 +42,7 @@ const diskAgg = computed(() => {
   const a = agent.value;
   if (!a) return { used: 0, total: 0, pct: 0 };
   const list = Array.isArray(a.disks) ? a.disks : [];
-  let used = 0, total = 0, pct = 0;
+  let used = 0, total = 0, pct: number;
   if (list.length > 0) {
     for (const d of list) {
       used += Number(d.used) || 0;

@@ -183,7 +183,7 @@ function listInstalledThemes() {
   const seen = new Map();
 
   const scan = (root, bundled) => {
-    let entries = [];
+    let entries;
     try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { return; }
     for (const ent of entries) {
       if (!ent.isDirectory()) continue;
@@ -335,7 +335,7 @@ function deleteTheme(short) {
     throw Object.assign(new Error('invalid theme short'), { code: 'theme_invalid_short' });
   }
   const installedDir = path.join(INSTALLED_THEMES_DIR, short);
-  let exists = false;
+  let exists;
   try { exists = fs.statSync(installedDir).isDirectory(); } catch { exists = false; }
   if (!exists) {
     const bundled = resolveThemeDir(short);
@@ -365,7 +365,7 @@ const themeNonceSet = new Set();
 function rebuildNonceSet() {
   themeNonceSet.clear();
   const scan = (root, bundled) => {
-    let entries = [];
+    let entries;
     try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { return; }
     for (const ent of entries) {
       if (!ent.isDirectory() || BACKUP_RE.test(ent.name) || !isValidShort(ent.name)) continue;

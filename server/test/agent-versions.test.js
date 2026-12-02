@@ -238,7 +238,7 @@ test('API：PUT build-tag 标注/清除节点构建', async () => {
   assert.strictEqual(db.getAgent(a.id).build_tag, '');
 
   // 超长标签被截断到 32 字符
-  res = await request(app).put(`/api/admin/agents/${a.id}/build-tag`).set(ADMIN).send({ tag: 'x'.repeat(100) });
+  await request(app).put(`/api/admin/agents/${a.id}/build-tag`).set(ADMIN).send({ tag: 'x'.repeat(100) });
   assert.strictEqual(db.getAgent(a.id).build_tag.length, 32);
   await request(app).put(`/api/admin/agents/${a.id}/build-tag`).set(ADMIN).send({ tag: '' });
 });

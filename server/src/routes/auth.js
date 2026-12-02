@@ -145,7 +145,7 @@ router.post('/login', loginRateLimit, asyncHandler(async (req, res) => {
     await sleep(Math.min(globalLoginFails(), 10) * 500);
   }
 
-  let via = '';
+  let via;
   if (token) {
     if (!verifyAdminToken(token)) {
       noteLoginBanned(req, gkey, loginGuardFail(gkey));
