@@ -62,6 +62,8 @@ function channelMasked(ch) {
     for (const k of Object.keys(cfg.headers)) h[k] = '***';
     cfg.headers = h;
   }
+  // 签名密钥与 headers 同等对待：编辑回显只给 ***，避免回写时被明文覆盖。
+  if (typeof cfg.secret === 'string' && cfg.secret) cfg.secret = '***';
   return Object.assign({}, ch, { config: cfg });
 }
 
@@ -99,7 +101,13 @@ router.put('/admin/notify/channels/:id', adminOnly, agentScope, agentGlobalOnly,
   if (b.enabled !== undefined) patch.enabled = !!b.enabled;
   if (b.config !== undefined) {
     if (cur.type !== 'webhook') return res.status(400).json({ error: 'builtin_config_readonly' });
-    const v = validateWebhookConfig(b.config);
+    // 更新是整包替换：先与旧配置合并，避免省略字段/回传 *** 把密钥与格式抹掉。
+    const merged = Object.assign({}, cur.config, b.config);
+    if (b.config.secret === undefined || b.config.secret === '' || b.config.secret === '***') {
+      merged.secret = (cur.config && cur.config.secret) || '';
+    }
+    if (b.config.format === undefined) merged.format = (cur.config && cur.config.format) || 'generic';
+    const v = validateWebhookConfig(merged);
     if (!v.ok) return res.status(400).json({ error: v.error });
     patch.config = v.config;
   }

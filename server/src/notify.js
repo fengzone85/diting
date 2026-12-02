@@ -17,6 +17,7 @@ const dns = require('node:dns');
 const http = require('node:http');
 const https = require('node:https');
 const net = require('node:net');
+const crypto = require('node:crypto');
 const nodemailer = require('nodemailer');
 const db = require('./db');
 
@@ -159,7 +160,7 @@ function requestOnce(target, body) {
       res.on('data', (chunk) => { if (data.length < 4096) data += chunk; });
       res.on('end', () => {
         const code = res.statusCode || 0;
-        if (code >= 200 && code < 300) return resolve({ status: code });
+        if (code >= 200 && code < 300) return resolve({ status: code, body: data });
         const e = new Error(`http_${code}`);
         e.retriable = code >= 500;
         reject(e);
@@ -196,6 +197,100 @@ function buildRequestBody(cfg, vars) {
   if (String(cfg.method || 'POST').toUpperCase() === 'GET') return undefined;
   const tpl = cfg.body_template || (cfg.content_type === 'form' ? DEFAULT_BODY_FORM : DEFAULT_BODY_JSON);
   return render(tpl, vars, cfg.content_type === 'form' ? 'form' : 'json');
+}
+
+// ---- Webhook 预设格式（飞书/钉钉/企业微信/Slack/Discord）--------------------
+const PRESET_FORMATS = new Set(['slack', 'discord', 'feishu', 'dingtalk', 'wecom']);
+
+// 厂商对文本长度有硬上限：企业微信 2000 字节，其余按 4000 字符保守截断。
+function truncatePresetText(format, text) {
+  const s = String(text === undefined || text === null ? '' : text);
+  if (format === 'wecom') {
+    const buf = Buffer.from(s, 'utf8');
+    if (buf.length <= 2000) return s;
+    return buf.subarray(0, 2000).toString('utf8').replace(/\uFFFD+$/, '');
+  }
+  if (!PRESET_FORMATS.has(format)) return s; // generic/custom 维持原样
+  return s.length > 4000 ? s.slice(0, 4000) : s;
+}
+
+function hmacBase64(key, data) {
+  return crypto.createHmac('sha256', key).update(data).digest('base64');
+}
+
+// 返回 { url, method, headers, body }；generic/custom 与改前完全一致。
+function buildWebhookRequest(cfg, vars, nowMs) {
+  const format = cfg.format || 'generic';
+  if (!PRESET_FORMATS.has(format)) {
+    return {
+      url: cfg.url,
+      method: String(cfg.method || 'POST').toUpperCase(),
+      headers: (cfg.headers && typeof cfg.headers === 'object') ? cfg.headers : {},
+      body: buildRequestBody(cfg, vars)
+    };
+  }
+  const text = truncatePresetText(format, vars && (vars.message !== undefined ? vars.message : vars.title));
+  const ts = nowMs === undefined ? Date.now() : Number(nowMs);
+  const headers = Object.assign({}, cfg.headers);
+  if (!Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) {
+    headers['Content-Type'] = 'application/json';
+  }
+  let url = cfg.url;
+  let payload;
+  switch (format) {
+    case 'slack':
+      payload = { text };
+      break;
+    case 'discord':
+      payload = { content: text, allowed_mentions: { parse: [] } };
+      break;
+    case 'feishu':
+      payload = { msg_type: 'text', content: { text } };
+      if (cfg.secret) {
+        const t = Math.floor(ts / 1000);
+        payload.timestamp = String(t);
+        // 飞书：key = timestamp + "\n" + secret，data 为空
+        payload.sign = hmacBase64(`${t}\n${cfg.secret}`, '');
+      }
+      break;
+    case 'dingtalk':
+      payload = { msgtype: 'text', text: { content: text } };
+      if (cfg.secret) {
+        const t = String(ts);
+        // 钉钉：key = secret，data = timestamp + "\n" + secret，sign 放 URL
+        // searchParams 会自动做 URL 编码，这里传原始 base64，避免二次编码
+        const sign = hmacBase64(cfg.secret, `${t}\n${cfg.secret}`);
+        const u = new URL(url);
+        u.searchParams.set('timestamp', t);
+        u.searchParams.set('sign', sign);
+        url = u.toString();
+      }
+      break;
+    case 'wecom':
+      payload = { msgtype: 'text', text: { content: text } };
+      break;
+    default:
+      payload = { text };
+  }
+  return { url, method: 'POST', headers, body: JSON.stringify(payload) };
+}
+
+// 厂商 2xx 也可能是业务失败：飞书看 code，钉钉/企业微信看 errcode。错误串不含 URL/secret。
+function parsePresetResponse(format, body) {
+  if (!body) return;
+  let data;
+  try {
+    data = JSON.parse(body);
+  } catch {
+    return; // 非 JSON 响应按 2xx 成功（宽容）
+  }
+  if (!data || typeof data !== 'object') return;
+  if (format === 'feishu' && data.code !== undefined && Number(data.code) !== 0) {
+    throw new Error(`provider_error_${data.code}`);
+  }
+  if ((format === 'dingtalk' || format === 'wecom') && data.errcode !== undefined && Number(data.errcode) !== 0) {
+    throw new Error(`provider_error_${data.errcode}`);
+  }
 }
 
 // ---- 内置通道：邮件 / Telegram ---------------------------------------------
@@ -275,13 +370,20 @@ function sendTelegram(text) {
 // ---- Webhook ---------------------------------------------------------------
 async function sendWebhook(channel, text) {
   const cfg = channel.config || {};
-  const target = parseTarget(cfg.url, cfg);
+  const format = cfg.format || 'generic';
+  const req = buildWebhookRequest(cfg, text.vars);
+  // 预设格式的 method/headers 以构造结果为准（强制 POST + JSON），目标仍走 SSRF 钉 IP 逻辑。
+  const target = parseTarget(req.url, Object.assign({}, cfg, { method: req.method, headers: req.headers }));
   const resolved = await resolveHost(target.hostname);
   target.ip = resolved.ip;
   target.family = resolved.family;
-  const body = buildRequestBody(cfg, text.vars);
+  const deliver = async () => {
+    const res = await requestOnce(target, req.body);
+    // 厂商 2xx 也可能是业务失败（飞书 code / 钉钉·企业微信 errcode 非 0）。
+    if (PRESET_FORMATS.has(format)) parsePresetResponse(format, res.body);
+  };
   try {
-    await requestOnce(target, body);
+    await deliver();
     return true;
   } catch (e) {
     if (!e.retriable) throw e;
@@ -290,7 +392,7 @@ async function sendWebhook(channel, text) {
     const again = await resolveHost(target.hostname);
     target.ip = again.ip;
     target.family = again.family;
-    await requestOnce(target, body);
+    await deliver();
     return true;
   }
 }
@@ -443,6 +545,7 @@ module.exports = {
   // 供测试与审计使用
   _internal: {
     isBlockedIP, resolveHost, selectResolvedAddress, render, buildRequestBody, parseTarget, pinnedLookup,
+    buildWebhookRequest, parsePresetResponse, truncatePresetText,
     pendingChains: () => chains.size
   }
 };

@@ -218,6 +218,9 @@ const NOTIFY_EVENTS = [
 ];
 const WEBHOOK_METHODS = ['GET', 'POST'];
 const WEBHOOK_CONTENT_TYPES = ['json', 'form'];
+// Webhook 预设格式：generic/custom 走模板，其余为厂商 JSON 机器人（飞书/钉钉支持签名）。
+const WEBHOOK_FORMATS = ['generic', 'slack', 'discord', 'feishu', 'dingtalk', 'wecom', 'custom'];
+const WEBHOOK_SECRET_MAX = 256;
 // 禁止用户覆盖请求头：主机/长度/连接类头由客户端控制，覆盖会破坏请求或绕过限制。
 const WEBHOOK_BLOCKED_HEADERS = new Set([
   'host', 'content-length', 'connection', 'transfer-encoding', 'expect', 'upgrade'
@@ -256,10 +259,21 @@ function validateWebhookConfig(input) {
     headers[key] = val;
     n++;
   }
-  const bodyTemplate = typeof input.body_template === 'string' ? input.body_template.slice(0, 8000) : '';
+  const format = String(input.format || 'generic').toLowerCase();
+  if (!WEBHOOK_FORMATS.includes(format)) return { ok: false, error: 'format_invalid' };
+  const isPreset = format !== 'generic' && format !== 'custom';
+  // 预设格式固定 POST + JSON：GET 放不下 payload，form 编码厂商机器人也不认。
+  if (isPreset && (method !== 'POST' || contentType !== 'json')) return { ok: false, error: 'preset_requires_json_post' };
+  let secret = typeof input.secret === 'string' ? input.secret.trim() : '';
+  if (secret.length > WEBHOOK_SECRET_MAX) return { ok: false, error: 'secret_too_long' };
+  if (!isPreset) secret = '';
+  const bodyTemplate = isPreset ? '' : (typeof input.body_template === 'string' ? input.body_template.slice(0, 8000) : '');
   return {
     ok: true,
-    config: { url, method, content_type: contentType, headers, body_template: bodyTemplate, verify_tls: input.verify_tls !== false }
+    config: {
+      url, method, content_type: contentType, headers, body_template: bodyTemplate,
+      verify_tls: input.verify_tls !== false, format, secret
+    }
   };
 }
 
@@ -488,7 +502,7 @@ function validateDashboardLayout(input) {
 
 module.exports = {
   num, str, validateReport, sanitizeCss,
-  NOTIFY_EVENTS, validateWebhookConfig, validateNotifyChannelInput, validateNotifyGroupInput,
+  NOTIFY_EVENTS, WEBHOOK_FORMATS, validateWebhookConfig, validateNotifyChannelInput, validateNotifyGroupInput,
   validateThemeShort, validateThemeMarketSource, validateManifest, mergeThemeConfig, validateThemeConfig,
   DASHBOARD_WIDGET_IDS, DASHBOARD_WIDTHS, DASHBOARD_HEIGHTS, validateDashboardLayout
 };
