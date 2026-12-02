@@ -5,7 +5,7 @@
 import { ref, onMounted } from 'vue';
 import { adminApi } from '../../services/adminApi';
 import { t } from '../../composables/useI18n';
-import type { NotifyChannel, NotifyGroup } from '../../services/types';
+import type { NotifyChannel, NotifyGroup, WebhookConfig, WebhookFormat } from '../../services/types';
 
 const channels = ref<NotifyChannel[]>([]);
 const groups = ref<NotifyGroup[]>([]);
@@ -22,6 +22,14 @@ interface ChannelEditor {
   headersText: string;
   body_template: string;
   verify_tls: boolean;
+  format: WebhookFormat;
+  secret: string;
+}
+
+// 预设格式固定 POST + JSON，忽略模板；generic/custom 保持原有模板语义。
+const PRESET_FORMATS: WebhookFormat[] = ['slack', 'discord', 'feishu', 'dingtalk', 'wecom'];
+function isPresetFormat(f: WebhookFormat | undefined): boolean {
+  return !!f && PRESET_FORMATS.includes(f);
 }
 interface GroupEditor {
   id: number | null;
@@ -76,7 +84,7 @@ function channelName(id: number): string {
 function openNewChannel() {
   channelEditor.value = {
     id: null, name: '', url: '', method: 'POST', content_type: 'json',
-    headersText: '', body_template: '', verify_tls: true
+    headersText: '', body_template: '', verify_tls: true, format: 'generic', secret: ''
   };
 }
 
@@ -90,7 +98,10 @@ function openEditChannel(ch: NotifyChannel) {
     content_type: (cfg.content_type as 'json' | 'form') || 'json',
     headersText: Object.entries(cfg.headers || {}).map(([k, v]) => `${k}: ${v}`).join('\n'),
     body_template: cfg.body_template || '',
-    verify_tls: cfg.verify_tls !== false
+    verify_tls: cfg.verify_tls !== false,
+    format: (cfg.format as WebhookFormat) || 'generic',
+    // 服务端回显 *** 表示已有密钥；原样回传即可保留旧值
+    secret: cfg.secret || ''
   };
 }
 
@@ -110,14 +121,17 @@ async function saveChannel() {
   busy.value = true;
   message.value = '';
   try {
-    const config = {
+    const config: Partial<WebhookConfig> = {
       url: e.url.trim(),
       method: e.method,
       content_type: e.content_type,
       headers: parseHeaders(e.headersText),
       body_template: e.body_template,
-      verify_tls: e.verify_tls
+      verify_tls: e.verify_tls,
+      format: e.format
     };
+    // 仅预设格式携带密钥；generic/custom 不展示也不提交
+    if (isPresetFormat(e.format)) config.secret = e.secret;
     if (e.id) await adminApi.updateNotifyChannel(e.id, { name: e.name.trim(), config });
     else await adminApi.createNotifyChannel({ type: 'webhook', name: e.name.trim(), config });
     channelEditor.value = null;
@@ -266,6 +280,11 @@ async function removeGroup(g: NotifyGroup) {
             <td class="py-2 pr-3">
               {{ ch.name }}
               <span v-if="!ch.enabled" class="ml-2 rounded bg-slate-700 px-1.5 py-0.5 text-[10px] text-secondary">{{ t('settings.disabled') }}</span>
+              <span
+                v-else-if="ch.ready === false"
+                class="ml-2 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-300"
+                :title="t('settings.notConfiguredHint')"
+              >{{ t('settings.notConfigured') }}</span>
             </td>
             <td class="py-2 pr-3 text-xs text-secondary">
               {{ ch.type }}
@@ -343,8 +362,24 @@ async function removeGroup(g: NotifyGroup) {
             <input v-model="channelEditor.name" class="field-control mt-1 w-full" />
           </label>
           <label class="text-xs text-secondary">
+            {{ t('settings.webhookFormat') }}
+            <select v-model="channelEditor.format" class="field-control mt-1 w-full">
+              <option value="generic">{{ t('settings.webhookFormatGeneric') }}</option>
+              <option value="slack">Slack</option>
+              <option value="discord">Discord</option>
+              <option value="feishu">飞书 / Feishu</option>
+              <option value="dingtalk">钉钉 / DingTalk</option>
+              <option value="wecom">企业微信 / WeCom</option>
+              <option value="custom">{{ t('settings.webhookFormatCustom') }}</option>
+            </select>
+          </label>
+          <label class="text-xs text-secondary">
             {{ t('settings.webhookMethod') }}
-            <select v-model="channelEditor.method" class="field-control mt-1 w-full">
+            <select
+              v-model="channelEditor.method"
+              :disabled="isPresetFormat(channelEditor.format)"
+              class="field-control mt-1 w-full disabled:opacity-50"
+            >
               <option value="POST">POST</option>
               <option value="GET">GET</option>
             </select>
@@ -355,7 +390,11 @@ async function removeGroup(g: NotifyGroup) {
           </label>
           <label class="text-xs text-secondary">
             {{ t('settings.webhookContentType') }}
-            <select v-model="channelEditor.content_type" class="field-control mt-1 w-full">
+            <select
+              v-model="channelEditor.content_type"
+              :disabled="isPresetFormat(channelEditor.format)"
+              class="field-control mt-1 w-full disabled:opacity-50"
+            >
               <option value="json">application/json</option>
               <option value="form">application/x-www-form-urlencoded</option>
             </select>
@@ -368,10 +407,21 @@ async function removeGroup(g: NotifyGroup) {
             {{ t('settings.webhookHeaders') }}
             <textarea v-model="channelEditor.headersText" rows="3" :placeholder="t('settings.webhookHeadersHint')" class="field-control field-mono mt-1 w-full" />
           </label>
-          <label class="text-xs text-secondary sm:col-span-2">
+          <label v-if="isPresetFormat(channelEditor.format)" class="text-xs text-secondary sm:col-span-2">
+            {{ t('settings.webhookSecret') }}
+            <input
+              v-model="channelEditor.secret"
+              type="password"
+              autocomplete="new-password"
+              :placeholder="t('settings.webhookSecretHint')"
+              class="field-control mt-1 w-full"
+            />
+          </label>
+          <label v-if="!isPresetFormat(channelEditor.format)" class="text-xs text-secondary sm:col-span-2">
             {{ t('settings.webhookBody') }}
             <textarea v-model="channelEditor.body_template" rows="3" :placeholder="t('settings.webhookBodyHint')" class="field-control field-mono mt-1 w-full" />
           </label>
+          <p v-else class="text-[11px] leading-relaxed text-amber-300/80 sm:col-span-2">{{ t('settings.webhookFormatHint') }}</p>
         </div>
         <p class="mt-3 text-[11px] leading-relaxed text-muted">{{ t('settings.webhookPlaceholderHint') }}</p>
         <div class="mt-4 flex justify-end gap-2">

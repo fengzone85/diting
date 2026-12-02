@@ -228,6 +228,7 @@ export interface AlertRules {
 }
 
 // ---- S1/F2：通知渠道与通知组 ----
+export type WebhookFormat = 'generic' | 'slack' | 'discord' | 'feishu' | 'dingtalk' | 'wecom' | 'custom';
 export interface WebhookConfig {
   url: string;
   method: 'GET' | 'POST';
@@ -235,6 +236,10 @@ export interface WebhookConfig {
   headers: Record<string, string>;
   body_template: string;
   verify_tls: boolean;
+  /** 预设格式：generic/custom 走模板，其余为厂商 JSON 机器人 */
+  format?: WebhookFormat;
+  /** 签名密钥（飞书/钉钉）；接口回显为 *** */
+  secret?: string;
 }
 export interface NotifyChannel {
   id: number;
@@ -242,6 +247,8 @@ export interface NotifyChannel {
   name: string;
   enabled: boolean;
   config: Partial<WebhookConfig>;
+  /** 管理视图：启用且配置齐全才为 true；只读视图无此字段 */
+  ready?: boolean;
   created_at?: number;
   updated_at?: number;
 }
