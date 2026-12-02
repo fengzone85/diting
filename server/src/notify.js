@@ -353,7 +353,8 @@ async function deliverLegacy(event, ctx) {
 
 async function deliverAll(event, ctx) {
   if (!NOTIFY_GROUPS_ENABLED) return deliverLegacy(event, ctx);
-  const channels = db.listEnabledChannelsForEvent(event);
+  // 发送前按「就绪」过滤：缺凭据的渠道静默跳过，避免每轮告警都刷 not_configured 日志。
+  const channels = db.listEnabledChannelsForEvent(event).filter((ch) => channelReady(ch));
   if (!channels.length) return false;
   const vars = buildVars(event, ctx);
   const text = { subject: ctx.subject || '', message: ctx.text || '', vars };
@@ -391,16 +392,33 @@ function sendEvent(event, ctx) {
   return p;
 }
 
-// 渠道状态：mail/telegram 还要求 notify_config 中确有凭据。
+// 渠道是否「具备发送前提」：只看配置是否齐全，不做连通性探测（测试按钮负责）。
+// mail/telegram 的凭据在 notify_config；webhook 要求 config.url 非空。
+function channelReady(ch, cfg) {
+  if (!ch) return false;
+  if (ch.type === 'mail') {
+    const c = cfg || db.getNotifyConfig();
+    return !!(c.smtp_user && c.smtp_pass);
+  }
+  if (ch.type === 'telegram') {
+    const c = cfg || db.getNotifyConfig();
+    return !!(c.telegram_bot_token && c.telegram_chat_id);
+  }
+  if (ch.type === 'webhook') {
+    return !!(ch.config && typeof ch.config.url === 'string' && ch.config.url.trim());
+  }
+  return false;
+}
+
+// 渠道状态：只统计「启用且就绪」的渠道，避免把启用未配置的渠道算作可用。
 function notifyStatus() {
-  const channels = db.listNotifyChannels();
-  const c = db.getNotifyConfig();
-  const enabled = channels.filter((ch) => ch.enabled);
+  const cfg = db.getNotifyConfig();
+  const channels = db.listNotifyChannels().filter((ch) => ch.enabled && channelReady(ch, cfg));
   return {
-    mail: enabled.some((ch) => ch.type === 'mail') && !!(c.smtp_user && c.smtp_pass),
-    telegram: enabled.some((ch) => ch.type === 'telegram') && !!(c.telegram_bot_token && c.telegram_chat_id),
-    webhook: enabled.filter((ch) => ch.type === 'webhook').length,
-    channels: enabled.length,
+    mail: channels.some((ch) => ch.type === 'mail'),
+    telegram: channels.some((ch) => ch.type === 'telegram'),
+    webhook: channels.filter((ch) => ch.type === 'webhook').length,
+    channels: channels.length,
     groups: db.listNotifyGroups().filter((g) => g.enabled).length
   };
 }
@@ -418,6 +436,7 @@ async function testChannel(channelId) {
 module.exports = {
   sendEvent,
   notifyStatus,
+  channelReady,
   testChannel,
   // 通知组路由是否启用（NOTIFY_GROUPS=0 时为 false，走旧直发路径）
   groupsEnabled: () => NOTIFY_GROUPS_ENABLED,

@@ -26,7 +26,7 @@ module.exports = function createNotificationsStore(db, { getConfig, setConfig })
         offline_sec=@offline_sec, cpu_pct=@cpu_pct, mem_pct=@mem_pct, disk_pct=@disk_pct,
         temp_c=@temp_c, cooldown=@cooldown, muted=@muted, updated_at=@updated_at`),
     insertChannelIfAbsent: db.prepare(`INSERT OR IGNORE INTO notify_channels
-      (type, name, enabled, config, created_at, updated_at) VALUES (?,?,1,'{}',?,?)`),
+      (type, name, enabled, config, created_at, updated_at) VALUES (?,?,?,'{}',?,?)`),
     insertNotifyChannel: db.prepare(`INSERT INTO notify_channels
       (type, name, enabled, config, created_at, updated_at) VALUES (@type, @name, @enabled, @config, @created_at, @updated_at)`),
     getNotifyChannel: db.prepare('SELECT * FROM notify_channels WHERE id=?'),
@@ -236,8 +236,10 @@ module.exports = function createNotificationsStore(db, { getConfig, setConfig })
   function initNotifyMigrationIfNeeded() {
     try {
       const now = Date.now();
-      stmts.insertChannelIfAbsent.run('mail', 'mail', now, now);
-      stmts.insertChannelIfAbsent.run('telegram', 'telegram', now, now);
+      // mail 默认启用（未配置时由就绪过滤跳过）；telegram 未配置凭据，默认禁用，
+      // 避免把「假装可用」的渠道展示给用户（存量库 INSERT OR IGNORE 不受影响）。
+      stmts.insertChannelIfAbsent.run('mail', 'mail', 1, now, now);
+      stmts.insertChannelIfAbsent.run('telegram', 'telegram', 0, now, now);
       if (stmts.countNotifyGroups.get().n === 0) {
         const r = stmts.insertNotifyGroup.run({
           name: 'default', events: JSON.stringify(['*']), enabled: 1, created_at: now, updated_at: now

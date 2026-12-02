@@ -67,6 +67,10 @@ function stubTelegramOk() {
   db.setConfig('notify_config', JSON.stringify({
     telegram_bot_token: 'test-bot-token', telegram_chat_id: '123'
   }));
+  // 2026-12-02：telegram 新库默认禁用（就绪过滤），测试显式启用，模拟用户动作。
+  for (const ch of db.listNotifyChannels()) {
+    if (ch.type === 'telegram') db.updateNotifyChannel(ch.id, { enabled: true });
+  }
   return () => {
     https.request = real;
     db.setConfig('notify_config', JSON.stringify({

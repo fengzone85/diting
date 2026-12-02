@@ -69,7 +69,8 @@ router.get('/admin/notify/channels', adminOrReadonly, (req, res) => {
   const list = db.listNotifyChannels();
   const role = resolveRole(req);
   if (!role || role.role !== 'admin') return res.json(list.map(channelRedacted));
-  res.json(list);
+  // 管理视图附带 ready：前端据此区分「已启用」与「已启用但未配置」。
+  res.json(list.map((ch) => Object.assign({}, ch, { ready: notify.channelReady(ch) })));
 });
 
 router.post('/admin/notify/channels', adminOnly, agentScope, agentGlobalOnly, (req, res) => {

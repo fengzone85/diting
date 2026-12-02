@@ -283,7 +283,10 @@ test('API：事件字典与 notifyStatus', async () => {
   assert.strictEqual(typeof st.mail, 'boolean');
   assert.strictEqual(typeof st.telegram, 'boolean');
   assert.strictEqual(typeof st.webhook, 'number');
-  assert.ok(st.channels >= 2);
+  // 2026-12-02：channels 改为「启用且就绪」计数；本用例凭据为空，mail/telegram 均未就绪。
+  assert.ok(Number.isInteger(st.channels));
+  assert.strictEqual(st.mail, false);
+  assert.strictEqual(st.telegram, false);
   assert.ok(st.groups >= 1);
 });
 
