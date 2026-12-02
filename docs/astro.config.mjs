@@ -49,6 +49,7 @@ export default defineConfig({
             { label: '安全设计', slug: 'security' },
             { label: '隐藏源站 IP', slug: 'tunnel-guide' },
             { label: 'Cloudflare CDN 与 WAF', slug: 'cloudflare' },
+            { label: '静态资源与缓存', slug: 'static-assets' },
             { label: 'API 接口', slug: 'api' },
           ],
         },

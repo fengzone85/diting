@@ -314,6 +314,8 @@ AGENT_SSH  = 【选填：受控端 SSH 列表，逗号分隔；留空则跳过�
 提示词覆盖不到的（AI 无 SSH 时）：源站反代与 `TRUST_PROXY`（§3）、受控端迁移（§4）——按对应章节手工完成，或把 SSH 访问补进变量再跑一轮。
 ## 10. 静态资源与缓存
 
+> 通用语义（直连 / nginx / Caddy / 其它 CDN）见 [静态资源与缓存](/diting/static-assets/)；本节只讲 Cloudflare 侧。
+
 `/assets/*` 是 Vite 构建产物独占目录（`server/web/scripts/clean-assets.js` 每次构建前全量清空），文件名带 content hash，源站由 Node 下发：
 
 ```text

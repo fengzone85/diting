@@ -1,0 +1,67 @@
+name: Cache check
+
+# 定期检查线上缓存策略是否仍然生效：/assets/* 必须 immutable 且命中边缘，
+# HTML 必须保持可协商缓存，/api/* 必须不被缓存。
+#
+# 注意（dead-man switch）：GitHub 的 schedule 可能延迟，仓库连续 60 天无活动还会
+# 自动停用定时工作流。本 workflow 只能作为「有失败会通知」的一道防线，关键站点
+# 仍应在外部署一个独立的 uptime / 心跳监控（到点没收到成功记录就报警）。
+#
+# 部署后想立即验证，可手动触发：
+#   gh workflow run cache-check.yml
+# 或在 Actions 页面点 Run workflow。
+
+on:
+  schedule:
+    # 每小时整点（UTC）。约 5 次请求/次，频率无需更高。
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cache-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # 可在仓库 Settings → Variables 里覆盖，默认检查公网实例
+      BASE_URL: ${{ vars.CACHE_CHECK_BASE || 'https://tz.222.blue' }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Use Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Run cache check
+        run: node scripts/cf-cache.mjs check --base "$BASE_URL" --json | tee /tmp/cache-check.json
+
+      - name: Write job summary
+        if: always()
+        run: |
+          if [[ ! -s /tmp/cache-check.json ]]; then
+            echo '### 缓存巡检未产出结果（网络不可达或脚本异常）' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          node -e '
+            const fs = require("fs");
+            const d = JSON.parse(fs.readFileSync("/tmp/cache-check.json", "utf8"));
+            const icon = { ok: "✅", fail: "❌", warn: "⚠️", info: "ℹ️" };
+            const lines = [
+              `### 缓存巡检：${d.ok ? "通过" : "失败"}`,
+              "",
+              `- 目标：${d.base}`,
+              `- CDN：${d.cdn.detected ? d.cdn.vendor : "未检测到（直连或其它反代）"}`,
+              `- HTML TTFB：${d.metrics.html_ttfb_ms ?? "-"} ms；asset TTFB：${d.metrics.asset_ttfb_ms ?? "-"} ms；age：${d.metrics.asset_age ?? "-"} s`,
+              "",
+              "| 检查 | 结果 | 详情 |",
+              "| --- | --- | --- |",
+              ...d.checks.map((c) => `| ${c.name} | ${icon[c.status] || c.status} | ${c.detail.replace(/\|/g, "\\|")} |`),
+            ];
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+          '
