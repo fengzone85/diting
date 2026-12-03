@@ -77,7 +77,7 @@ services:
   # 可选 B 路径：无面板 / 无域名的局域网自签 HTTPS 反代。
   # 默认不启用；由 `sudo bash diting.sh --bundled-proxy` 通过 profile 拉起。
   nginx:
-    image: nginx:alpine
+    image: nginx:alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
     container_name: diting-bundled-proxy
     profiles: ["bundled-proxy"]
     restart: unless-stopped
