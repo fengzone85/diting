@@ -11,7 +11,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:cov": "vitest run --coverage",
-    "build:no-clean": "vue-tsc -b && vite build && node scripts/patch-css.js"
+    "build:no-clean": "vue-tsc -b && vite build && node scripts/patch-css.js",
+    "typecheck:fast": "tsc -p tsconfig.fast.json --pretty false"
   },
   "dependencies": {
     "echarts": "^6.1.0",
