@@ -9,12 +9,13 @@ const db = require('./db');
 const { asyncHandler } = require('./util');
 const { rateLimitTouch, bucketKey } = require('./ratelimit');
 // 审查 C4：公开兼容层的重聚合（720h 全窗、未认证即可触发）移 worker 线程
-const { heavyQuery } = require('./heavy-db');
+// Q2-2：改走 MetricsQuery 稳定门面，不再直连 heavy-db
+const { metricsQuery } = require('./metrics-query');
 // task id 必须与 RPC（getPublicPingTasks / getPingMetricStats / queryMetrics）同源：
 // 主题可能混用 REST 与 RPC 两侧数据，id 口径不同就永远关联不上。
 const { probeTaskId, PROBE_TASK_INTERVAL } = require('./compat-metrics');
-// 只读保留天数（叶子模块，无 require 依赖）：record_enabled / ping_record_preserve_time 需要真实口径。
-const metricsMerge = require('./metrics-merge');
+// 只读保留天数（Q2-2 单源）：record_enabled / ping_record_preserve_time 需要真实口径。
+const metricsPolicy = require('./metrics-policy');
 // publicSettings() 需要主题 manifest 的配置字段与默认值合并；两者都是叶子模块，
 // 不回指 compat/compat-rpc，故不新增循环依赖（compat.js:460 的延迟 require 保持不变）。
 const validators = require('./validate');
@@ -310,7 +311,7 @@ function publicSettings() {
     // 硬编码 false 会让玻璃拟态设计直接跳过全部 ping 历史请求（首页卡片延迟/丢包恒 "-"）。
     // 保留时长按 diting 实际口径：探测在明细表（METRICS_DETAIL_DAYS，默认 7 天 = 168h），
     // 普通指标走 RETENTION_DAYS（默认 30 天 = 720h）。
-    ping_record_preserve_time: metricsMerge.detailDays() * 24,
+    ping_record_preserve_time: metricsPolicy.detailDays() * 24,
     private_site: false,
     record_enabled: true,
     record_preserve_time: db.getRetentionDays() * 24,
@@ -399,8 +400,8 @@ router.get('/records/load', guard, asyncHandler(async (req, res) => {
     // 指定节点走单节点采样；不指定时按节点数分摊每节点点数（响应最终只保留 maxCount 条，
     // 每节点各取 1000 点纯属浪费——61 台 ⇒ 6 万行 324KB，降到 ~750 行后 720h 从 21s 到 2.2s）。
     const sampled = uuid
-      ? await heavyQuery('loadOne', uuid, since, maxCount)
-      : await heavyQuery('loadAll', since, perAgentPoints(maxCount, since));
+      ? await metricsQuery.loadOne(uuid, since, maxCount)
+      : await metricsQuery.loadAll(since, perAgentPoints(maxCount, since));
     const rows = sampled.sort((a, b) => a.ts - b.ts).slice(-maxCount);
     let records = rows.map(toLoadRecord);
     const data = { count: records.length, records };
@@ -433,7 +434,7 @@ router.get('/records/ping', guard, asyncHandler(async (req, res) => {
     // 否则一次 SQL 跨节点采样（probesAll），避免 per-agent 循环 N 次扫索引。
     const probeRows = uuid
       ? db.getMetricsProbesOne(uuid, since, maxCount)
-      : await heavyQuery('probesAll', since, Math.max(200, perAgentPoints(maxCount, since)));
+      : await metricsQuery.probesAll(since, Math.max(200, perAgentPoints(maxCount, since)));
     const tasks = new Map();      // task_id -> {id,name,interval,loss}
     const records = [];           // {task_id,time,value}
     for (const m of probeRows) {

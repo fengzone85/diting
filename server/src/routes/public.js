@@ -5,7 +5,7 @@
 const express = require('express');
 const db = require('../db');
 const online = require('../online');
-const { heavyQuery } = require('../heavy-db');
+const { metricsQuery } = require('../metrics-query');
 const hardware = require('../hardware-profile');
 const { convertSummary, summarizeByCurrency, computeBilling } = require('../billing');
 const theme = require('../theme');
@@ -193,7 +193,7 @@ router.get('/public/agents/sparklines', asyncHandler(async (req, res) => {
   // 否则历史窗口会按 (now - since) 定桶宽、把窗口内数据稀释，末点还会被窗口外的明细覆盖后丢掉。
   const rows = onlyId
     ? db.getMetricsSparklinesOne(onlyId, since, mp, sqlUntil)
-    : await heavyQuery('sparklinesAllSampled', since, mp, sqlUntil);
+    : await metricsQuery.sparklinesAllSampled(since, mp, sqlUntil);
   // 后端降采样（对齐参考面板 max_points 契约）。
   // 无 id 的全量请求（首页卡片迷你图，只需 ~120 点/agent）：用独立小上限 SPARK_ALL_MAX_POINTS，
   // 避免 100 台规模下返回 1500 点/agent 造成 40MB+ 传输灾难。
@@ -255,7 +255,7 @@ router.get('/public/agents/:id/probes', asyncHandler(async (req, res) => {
   // （期间 /report 与告警全部挂起）。worker 不可用时 heavy-db 自动回落主线程同步执行，
   // 行为与改造前完全一致（可用性优先）。
   // until 下推到 worker 的 SQL：避免扫描/JSON.parse 窗口结束后的全部行，并让桶宽按窗口长度计算。
-  const rows = await heavyQuery('probesOne', a.id, since, Math.min(20000, Math.max(reqMaxPoints, PROBES_MAX_POINTS) * 3), custom ? until : null);
+  const rows = await metricsQuery.probesOne(a.id, since, Math.min(20000, Math.max(reqMaxPoints, PROBES_MAX_POINTS) * 3), custom ? until : null);
   const wantAvail = req.query.availability === '1' || req.query.availability === 'true';
   const series = {}; // label -> [{ts, ms}]
   // 可用率累加器（F4）：只统计采样后的原始上报点，不受下面时间桶聚合影响；

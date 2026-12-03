@@ -20,12 +20,8 @@
 
 const HOUR = 3600 * 1000;
 
-// 明细保留天数（与 rollup.js 同一环境变量，避免互相 require 造成环）
-function detailDays() {
-  const raw = Number(process.env.METRICS_DETAIL_DAYS);
-  const n = Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 7;
-  return Math.min(30, Math.max(3, n));
-}
+// 明细保留天数：单源在 metrics-policy.js（Q2-2），此处 re-export 保持兼容
+const { detailDays } = require('./metrics-policy');
 
 // 水位线（0 = 尚未折叠 / 折叠关闭）
 function watermark(db) {

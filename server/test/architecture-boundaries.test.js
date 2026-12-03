@@ -92,3 +92,71 @@ test('合成样本：四类架构违例均可被检测', () => {
   assert.deepEqual(inspectDdl(FACADE, "db.exec('CREATE TABLE demo (id TEXT)');"), ['ddl-outside-migrations']);
   assert.deepEqual(inspectDdl(path.join(MIGRATIONS_DIR, '999-demo.js'), 'CREATE TABLE demo (id TEXT);'), []);
 });
+
+// ---- Q2-5：协议层禁直连 heavy-db / heavy-queries / metrics-merge ----
+// 扫描 routes/**/*.js（含 _shared.js）、compat*.js、v1.js 及其本地辅助传递依赖，
+// 禁止直连或转手 heavy-db/heavy-queries/metrics-merge；遇到 db.js/MetricsQuery 等
+// 稳定门面即停止向下追踪，允许 Worker/存储实现层内部引用。
+
+const PROTOCOL_ENTRY = [
+  path.join(SRC, 'compat.js'),
+  path.join(SRC, 'compat-rpc.js'),
+  path.join(SRC, 'v1.js'),
+];
+const FORBIDDEN_MODULES = new Set([
+  path.join(SRC, 'heavy-db.js'),
+  path.join(SRC, 'heavy-queries.js'),
+  path.join(SRC, 'metrics-merge.js'),
+]);
+const STABLE_FACADES = new Set([
+  path.join(SRC, 'db.js'),
+  path.join(SRC, 'metrics-query.js'),
+  path.join(SRC, 'metrics-policy.js'),
+]);
+
+function collectProtocolFiles() {
+  const files = new Set(PROTOCOL_ENTRY);
+  const routesDir = path.join(SRC, 'routes');
+  for (const f of walk(routesDir)) {
+    if (f.endsWith('.js')) files.add(f);
+  }
+  // 传递依赖：从入口出发，沿 require 链追踪本地辅助模块，在稳定门面处停止
+  const queue = [...files];
+  while (queue.length > 0) {
+    const file = queue.pop();
+    if (!fs.existsSync(file)) continue;
+    const source = fs.readFileSync(file, 'utf8');
+    for (const target of requireTargets(source, file)) {
+      if (STABLE_FACADES.has(target)) continue; // 稳定门面，停止追踪
+      if (FORBIDDEN_MODULES.has(target)) continue; // 违例由扫描报告，不递归
+      if (!files.has(target)) {
+        files.add(target);
+        queue.push(target);
+      }
+    }
+  }
+  return files;
+}
+
+test('Q2-5：协议层不直连 heavy-db / heavy-queries / metrics-merge', () => {
+  const files = collectProtocolFiles();
+  for (const file of files) {
+    if (FORBIDDEN_MODULES.has(file)) continue;
+    const source = fs.readFileSync(file, 'utf8');
+    for (const target of requireTargets(source, file)) {
+      if (FORBIDDEN_MODULES.has(target)) {
+        assert.fail(`${path.relative(SRC, file)} 直连 ${path.basename(target)}（协议层应走 MetricsQuery）`);
+      }
+    }
+  }
+});
+
+test('Q2-5 合成样本：协议层直连 heavy-db 可被检测', () => {
+  const fake = path.join(SRC, 'routes', '_fake.js');
+  const violations = [];
+  const source = "require('../heavy-db');";
+  for (const target of requireTargets(source, fake)) {
+    if (FORBIDDEN_MODULES.has(target)) violations.push(path.basename(target));
+  }
+  assert.deepEqual(violations, ['heavy-db.js']);
+});

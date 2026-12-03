@@ -20,7 +20,6 @@ const db = require('./db');
 const sqlite = db.db;
 const HOUR = 3600 * 1000;
 const LATE = HOUR + 60 * 1000;
-const DEFAULT_DETAIL_DAYS = 7;
 
 const ENABLED = process.env.METRICS_ROLLUP_ENABLED !== '0';
 
@@ -29,13 +28,9 @@ const round1 = (v) => (v === null || v === undefined || !Number.isFinite(Number(
   ? null
   : Math.round(Number(v) * 10) / 10;
 
-// METRICS_DETAIL_DAYS：明细保留天数（默认 7，钳 [3,30]）。
+// 明细保留天数：单源在 metrics-policy.js（Q2-2），此处 re-export 保持兼容。
 // 与 keepDays 取 min 由调用方处理（monitor db.rs:1906 同款夹取）。
-function detailDays() {
-  const raw = Number(process.env.METRICS_DETAIL_DAYS);
-  const n = Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : DEFAULT_DETAIL_DAYS;
-  return Math.min(30, Math.max(3, n));
-}
+const { detailDays } = require('./metrics-policy');
 
 const FOLD_HOUR_SQL = `
 INSERT OR REPLACE INTO metrics_hour (

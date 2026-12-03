@@ -6,7 +6,7 @@ const { toNode, toRealtime, publicOpen, publicSettings, getNodesLatestStatus } =
 // PROBE_TASK_INTERVAL 与 task id 一样必须三侧同源，统一在 compat-metrics 定义。
 const { METRIC_DEFINITIONS, queryMetrics, probeTaskId, PROBE_TASK_INTERVAL } = require('./compat-metrics');
 // 审查 C4：RPC 里的重聚合（getPingRecords 720h 全窗）移 worker 线程
-const { heavyQuery } = require('./heavy-db');
+const { metricsQuery } = require('./metrics-query');
 // H-1：字段映射单一事实源（diting metrics 列 ↔ 兼容命名）。
 const { LOAD_FIELD_MAP, LOAD_TYPE_GROUPS, RECORD_FIELD_MAP } = require('./compat/field-map');
 
@@ -37,7 +37,7 @@ function getMetricsRange(agentId, { hours = 1, maxPoints = 100 } = {}) {
   const since = Date.now() - hours * 3600 * 1000;
   // M-02：SQL 层均匀采样（保留首尾点），且只取负载列，不再「全量拉取 720h 后 JS filter」
   // 审查 C4：单节点 720h 仍要扫十余万行，移 worker 线程避免阻塞事件循环
-  return heavyQuery('loadOne', agentId, since, Math.max(1, maxPoints));
+  return metricsQuery.loadOne(agentId, since, Math.max(1, maxPoints));
 }
 
 async function getProbeRecords({ hours = 1, maxCount = 100, entityId } = {}) {
@@ -52,8 +52,8 @@ async function getProbeRecords({ hours = 1, maxCount = 100, entityId } = {}) {
   // 其它节点的记录排在前面会把目标实体挤空（实测请求 j4125 返回 count=0，全是 n5100 的记录）。
   // 上游官方同样按 uuid 取该实体记录（web/rpc/jsonrpc/common.record.go:177）。
   const raw = entityId
-    ? await heavyQuery('probesOne', entityId, since, points)
-    : await heavyQuery('probesAll', since, points);
+    ? await metricsQuery.probesOne(entityId, since, points)
+    : await metricsQuery.probesAll(since, points);
   const rows = (raw || [])
     .filter(r => r.probes != null)
     .slice(0, maxCount * 10);

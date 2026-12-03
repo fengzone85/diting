@@ -5,7 +5,7 @@
 
 const express = require('express');
 const db = require('../db');
-const { heavyQuery } = require('../heavy-db');
+const { metricsQuery } = require('../metrics-query');
 const online = require('../online');
 const alerts = require('../alerts');
 const hardware = require('../hardware-profile');
@@ -96,7 +96,7 @@ router.get('/agents/sparklines', adminOrReadonly, agentScope, asyncHandler(async
   const mp = clampInt(req.query.max_points, 60, 20000) || sparkMaxPoints(range);
   // 审查 C4：重聚合移 worker 线程执行——同步执行会阻塞事件循环数秒，
   // 期间 /report、告警、全部请求一并挂起。
-  let rows = await heavyQuery('sparklinesAllSampled', Date.now() - sec * 1000, mp);
+  let rows = await metricsQuery.sparklinesAllSampled(Date.now() - sec * 1000, mp);
   // S2/F5：节点白名单过滤（行内含 agent_id）
   if (req.agentScope) rows = rows.filter((r) => req.agentScope.has(String(r.agent_id)));
   res.json(downsampleSparklines(rows, mp));
@@ -113,7 +113,7 @@ router.get('/agents/sparklines/overview', adminOrReadonly, agentScope, asyncHand
   const sec = RANGES[range] || 21600;
   const mp = clampInt(req.query.max_points, 60, 20000) || sparkMaxPoints(range);
   // 审查 C4：重聚合移 worker 线程执行，避免阻塞事件循环
-  const rows = await heavyQuery('clusterAvg', Date.now() - sec * 1000, sec * 1000, mp);
+  const rows = await metricsQuery.clusterAvg(Date.now() - sec * 1000, sec * 1000, mp);
   // rows: [{ts, cpu, mem_pct}]，桶内已有集群平均，直接返回
   res.json(rows.map(r => ({
     ts: r.ts,
