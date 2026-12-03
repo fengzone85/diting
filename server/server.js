@@ -204,6 +204,9 @@ if (!process.env.SESSION_SECRET) {
 }
 
 app.use(express.json({ limit: '16kb' }));
+// Express 5：无 body/Content-Type 时 req.body 为 undefined（v4 为 {}），兜底回 v4 语义。
+// GET/DELETE 同样受影响，此处统一覆盖所有方法。
+app.use((req, res, next) => { req.body ??= {}; next(); });
 
 // ---- Prometheus /metrics 导出（P3：可观测性）----
 // 通过 Bearer Token 鉴权（仅 ADMIN_TOKEN，恒定时间比较）。默认强制 HTTPS
@@ -558,7 +561,7 @@ app.get('/custom.css', (req, res) => {
 });
 
 // 统一 SPA fallback：处理 / 及所有前端深链
-app.get('*', (req, res, next) => {
+app.get('/{*splat}', (req, res, next) => {
   // API 与显式路由已注册在前，不会落到此处
   if (req.path.startsWith('/api') || req.path.startsWith('/themes')) return next();
 
