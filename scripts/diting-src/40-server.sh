@@ -448,7 +448,8 @@ _wait_readiness() {
 # 用法：_native_rollback <rollback_dir> <app> <bak> <port> <old_ver> <db> <state_file> <txid> <old_hash>
 _native_rollback() {
     local rd="$1" app="$2" bak="$3" port="$4" ov="$5" db="$6" sf="$7" txid="$8" oh="$9"
-    echo -e "${YELLOW}[回滚] readiness 失败，恢复升级前状态…${NC}" >&2
+    local restore_db="${10:-1}" restart_service="${11:-1}"
+    echo -e "${YELLOW}[回滚] 恢复升级前状态…${NC}" >&2
     _upgrade_state "$sf" "$txid" rolling_back "$oh" "$ov" "$bak" "$rd" "" "readiness failed"
     if [[ -d "$rd" ]]; then
         # --checksum：按内容比对而非 size+mtime。回滚必须确定性还原旧副本——
@@ -457,7 +458,7 @@ _native_rollback() {
         ( cd "$app" && npm ci --omit=dev --no-audit --no-fund >/dev/null 2>&1 ) || \
             echo -e "${YELLOW}[回滚] npm ci 失败，旧副本依赖可能不完整${NC}" >&2
     fi
-    if [[ -n "$bak" && -f "$bak" && -n "$db" ]]; then
+    if [[ "$restore_db" == "1" && -n "$bak" && -f "$bak" && -n "$db" ]]; then
         systemctl stop diting-server 2>/dev/null || true
         case "$bak" in
             *.gz) gzip -dc "$bak" > "$db" 2>/dev/null || true ;;
@@ -466,6 +467,7 @@ _native_rollback() {
         local u; u="$(server_run_user)"
         [[ -n "$u" ]] && chown "$u" "$db" 2>/dev/null || true
     fi
+    if [[ "$restart_service" == "1" ]]; then
     server_ctl restart >/dev/null 2>&1 || true
     if _wait_readiness "$port" "$ov"; then
         echo -e "${GREEN}[回滚] 旧版本已恢复并就绪${NC}" >&2
@@ -475,6 +477,10 @@ _native_rollback() {
     echo -e "${RED}[回滚] 旧版本仍不健康，需人工介入（备份：${bak:-无}）${NC}" >&2
     _upgrade_state "$sf" "$txid" rollback_failed "$oh" "$ov" "$bak" "$rd" "" "old version unhealthy after rollback"
     return 1
+    fi
+    echo -e "${GREEN}[回滚] 文件副本已恢复（服务未重启，仍在运行旧代码）${NC}" >&2
+    _upgrade_state "$sf" "$txid" rolled_back "$oh" "$ov" "$bak" "$rd" "" "files restored; no restart needed"
+    return 0
 }
 
 # 原生 systemd 升级事务：备份 → 快照旧副本 → deploy → 重启 → readiness → 失败回滚。
@@ -518,8 +524,8 @@ update_server_native() {
     _upgrade_state "$sf" "$txid" deploy "$oh" "$ov" "$_bak" "$rd" ""
 
     if ! deploy_server; then
-        echo -e "${RED}[错误] 部署失败，回滚${NC}" >&2
-        _native_rollback "$rd" "$app" "$_bak" "$port" "$ov" "$db" "$sf" "$txid" "$oh" || true
+        echo -e "${RED}[错误] 部署失败，回滚（只恢复文件副本）${NC}" >&2
+        _native_rollback "$rd" "$app" "$_bak" "$port" "$ov" "$db" "$sf" "$txid" "$oh" 0 0 || true
         return 1
     fi
     local nh nv
@@ -815,56 +821,343 @@ server_native_port() {
 # 不同步 node_modules（目标内 npm ci 自建）、.env（配置在 server-data/.env，
 # 由 systemd EnvironmentFile 注入）、web/ 与 test/（非运行所需）。
 # 只做同步 + 依赖 + 版本文件 + 语法自检，**不重启服务**（切换 unit + 重启须单独请示）。
+# ── Batch O5：暂存式部署（暂存完成前不触碰运行副本）─────────────────────────
+# 激活原语：rsync overlay，不引入 symlink 切换或目录 rename。
 deploy_server() {
     local src="${SCRIPT_DIR}/server"
     local app="${DITING_APP_DIR:-/data/simple-probe-data/server-data/app}"
+    local app_parent; app_parent="$(dirname "$app")"
+    local staging="${app_parent}/.deploy-staging-$$"
+
+    # ── O5-1：部署前置检查集中化 ──
     [[ -d "$src" ]] || { echo -e "${RED}[错误] 未找到源码目录 $src${NC}" >&2; return 1; }
     command -v rsync >/dev/null 2>&1 || { echo -e "${RED}[错误] 需要 rsync${NC}" >&2; return 1; }
     command -v npm >/dev/null 2>&1 || { echo -e "${RED}[错误] 需要 npm${NC}" >&2; return 1; }
-
-    # 前置检查：构建产物（vite 输出）不在 git 内，必须先在仓库构建——
-    # 否则副本缺 public/index.html 与 assets/，SPA 直接 500（2026-11-12 实测）。
+    command -v node >/dev/null 2>&1 || { echo -e "${RED}[错误] 需要 node${NC}" >&2; return 1; }
     [[ -f "$src/public/index.html" ]] || {
-        echo -e "${RED}[错误] 构建产物缺失（$src/public/index.html）：请先执行 cd server/web \&\& npm run build${NC}" >&2
+        echo -e "${RED}[错误] 构建产物缺失：请先执行 cd server/web && npm run build${NC}" >&2
         return 1
     }
+    local free_kb; free_kb=$(df --output=avail -k "$app_parent" 2>/dev/null | tail -1 | tr -d ' ')
+    if [[ -n "$free_kb" ]] && (( free_kb < 524288 )); then
+        echo -e "${YELLOW}[警告] 磁盘可用空间不足 512MB（${free_kb}KB）${NC}" >&2
+    fi
 
-    echo -e "${GREEN}[同步] $src/ → $app/${NC}"
+    # ── O5-2：暂存目录（同文件系统）──
+    echo -e "${GREEN}[暂存] $src/ → $staging/${NC}"
+    rm -rf "$staging" 2>/dev/null || true
+    mkdir -p "$staging"
+    rsync -a \
+        --exclude 'node_modules' --exclude 'web/' --exclude 'test/' \
+        --exclude 'coverage/' --exclude '.env' --exclude 'certs/' \
+        --exclude 'data/' --exclude '*.log' --exclude 'public.bak-*/' \
+        "$src/" "$staging/" || { echo -e "${RED}[错误] rsync 暂存失败（运行副本未触碰）${NC}" >&2; rm -rf "$staging"; return 1; }
+
+    echo -e "${GREEN}[依赖] npm ci --omit=dev（暂存目录内）${NC}"
+    [[ -e "$staging/node_modules" ]] && /bin/rm -rf "$staging/node_modules"
+    (cd "$staging" && npm ci --omit=dev --no-audit --no-fund) || { echo -e "${RED}[错误] npm ci 失败（运行副本未触碰）${NC}" >&2; rm -rf "$staging"; return 1; }
+
+    # ── O5-7：语法检查（server.js + 全部 src/**/*.js）──
+    local syntax_fail=0
+    node --check "$staging/server.js" || syntax_fail=1
+    while IFS= read -r -d '' f; do
+        node --check "$f" 2>/dev/null || { echo -e "${RED}[错误] 语法失败：$f${NC}" >&2; syntax_fail=1; }
+    done < <(find "$staging/src" -name '*.js' -print0 2>/dev/null)
+    if (( syntax_fail )); then
+        echo -e "${RED}[错误] 语法检查失败（运行副本未触碰）${NC}" >&2
+        rm -rf "$staging"; return 1
+    fi
+
+    date +"%Y-%m-%d %H:%M:%S (%Z)" > "$staging/build_time.txt"
+    git -C "$SCRIPT_DIR" rev-parse --short HEAD > "$staging/git_hash.txt" 2>/dev/null || echo "-" > "$staging/git_hash.txt"
+    git -C "$SCRIPT_DIR" describe --tags --match 'v[0-9]*' --abbrev=0 2>/dev/null | tr -d '\r\n' > "$staging/version.txt" || true
+
+    # ── 激活：rsync overlay ──
+    echo -e "${GREEN}[激活] 暂存 → $app/${NC}"
     mkdir -p "$app"
-    # --delete 把源侧删除同步到副本；exclude 的 node_modules 等不被删除（留作缓存）。
-    # ⚠ 排除名不得带尾斜杠：worktree 里 node_modules 常是指向主树的**符号链接**，
-    # 'node_modules/'（目录限定）不匹配链接本身，会被 rsync 复制进副本，
-    # npm ci 随后会透过链接删主树依赖（2026-11-12 实测险情，被环境护栏拦下）。
     rsync -a --delete \
-        --exclude 'node_modules' \
-        --exclude 'web/' \
-        --exclude 'test/' \
-        --exclude 'coverage/' \
-        --exclude '.env' \
-        --exclude 'certs/' \
-        --exclude 'data/' \
-        --exclude '*.log' \
-        --exclude 'public.bak-*/' \
-        --exclude 'build_time.txt' \
-        --exclude 'git_hash.txt' \
-        --exclude 'version.txt' \
-        "$src/" "$app/" || { echo -e "${RED}[错误] rsync 失败${NC}" >&2; return 1; }
+        --exclude 'node_modules' --exclude 'web/' --exclude 'test/' \
+        --exclude 'coverage/' --exclude '.env' --exclude 'certs/' \
+        --exclude 'data/' --exclude '*.log' --exclude 'public.bak-*/' \
+        --exclude 'build_time.txt' --exclude 'git_hash.txt' --exclude 'version.txt' \
+        "$staging/" "$app/" || { echo -e "${RED}[错误] rsync 激活失败${NC}" >&2; rm -rf "$staging"; return 1; }
 
-    echo -e "${GREEN}[依赖] npm ci --omit=dev（node_modules 建于 $app 内）${NC}"
-    # 显式用真实 rm（绝对路径）清旧依赖：npm ci 的内部删除可能被环境的批量删除护栏
-    # 拦下（IDE shim），且绝不能让 npm 透过残留链接删外部目录。
     [[ -e "$app/node_modules" ]] && /bin/rm -rf "$app/node_modules"
-    (cd "$app" && npm ci --omit=dev --no-audit --no-fund) || { echo -e "${RED}[错误] npm ci 失败${NC}" >&2; return 1; }
+    cp -a "$staging/node_modules" "$app/node_modules" 2>/dev/null || {
+        (cd "$app" && npm ci --omit=dev --no-audit --no-fund) || { echo -e "${RED}[错误] npm ci 失败${NC}" >&2; rm -rf "$staging"; return 1; }
+    }
+    cp "$staging/build_time.txt" "$staging/git_hash.txt" "$staging/version.txt" "$app/" 2>/dev/null || true
+    rm -rf "$staging" 2>/dev/null || true
 
-    date +"%Y-%m-%d %H:%M:%S (%Z)" > "$app/build_time.txt"
-    git -C "$SCRIPT_DIR" rev-parse --short HEAD > "$app/git_hash.txt" 2>/dev/null || echo "-" > "$app/git_hash.txt"
-    # version.txt：git describe 转写（run-copy 无 .git，server.js 读它保持 tag 版本口径）
-    git -C "$SCRIPT_DIR" describe --tags --match 'v[0-9]*' --abbrev=0 2>/dev/null | tr -d '\r\n' > "$app/version.txt" || true
-
-    node --check "$app/server.js" || { echo -e "${RED}[错误] server.js 语法自检失败${NC}" >&2; return 1; }
     echo -e "${GREEN}[OK]   运行副本就绪：$app（版本 $(cat "$app/git_hash.txt")，构建 $(cat "$app/build_time.txt")）${NC}"
-    echo -e "${YELLOW}[提示] 环境文件应在 /data/simple-probe-data/server-data/.env（unit 的 EnvironmentFile 指向）；${NC}"
-    echo -e "${YELLOW}       切换 unit + 重启为独立动作，请单独执行并确认。${NC}"
+    echo -e "${YELLOW}[提示] 文件已落盘，运行中仍为旧代码，重启后生效。${NC}"
+}
+
+# ── Batch F：原生 systemd 服务端卸载（REL-15）─────────────────────────────────
+# 只卸服务端（不连带 agent）；默认保留 DB/数据卷/.env/源码（不误删用户数据）。
+_uninstall_server_systemd() {
+    local unit_file="${DITING_SERVER_UNIT_FILE:-/etc/systemd/system/diting-server.service}"
+    echo "== 卸载服务端 (systemd) =="
+    if systemctl cat diting-server.service >/dev/null 2>&1 || [[ -f "$unit_file" ]]; then
+        systemctl stop diting-server 2>/dev/null || true
+        systemctl disable diting-server 2>/dev/null || true
+        [[ -f "$unit_file" ]] && rm -f "$unit_file" 2>/dev/null || true
+        systemctl daemon-reload 2>/dev/null || true
+        systemctl reset-failed diting-server 2>/dev/null || true
+        echo -e "${GREEN}[OK]   diting-server.service 已停止 / disable / 清理${NC}"
+    else
+        echo "  未检测到 diting-server.service"
+    fi
+    echo -e "${YELLOW}[提示] 数据库 / .env / 源码均保留；如需彻底清除请手动删除（运行副本目录与 unit 的 EnvironmentFile）。${NC}"
+}
+
+_uninstall_server_docker() {
+    echo "== 卸载服务端 (Docker) =="
+    if [[ ! -d "$SRC_DIR/server" ]]; then
+        echo "  服务端未安装"
+        return 0
+    fi
+    ( cd "$SRC_DIR/server" && docker compose down ) || true
+}
+
+# --uninstall-server：只卸服务端，按形态分派，不动 agent。
+uninstall_server() {
+    local mode; mode="$(server_deploy_mode)"
+    case "$mode" in
+        systemd) _uninstall_server_systemd ;;
+        docker)  _uninstall_server_docker ;;
+        *) echo -e "${RED}[错误] 未找到可卸载的服务端（无 diting-server.service，也无 Docker compose 项目）${NC}" >&2; return 1 ;;
+    esac
+}
+
+update_server() {
+    # Batch F：原生 systemd 形态走 readiness + 自动回滚；docker 形态保持原逻辑。
+    if [[ "$(server_deploy_mode)" == "systemd" ]]; then
+        local _rc=0
+        update_server_native || _rc=$?
+        return $_rc
+    fi
+    ensure_docker || return 1
+    if ! command -v git >/dev/null 2>&1; then
+        echo -e "${YELLOW}[信息] 未检测到 git，尝试安装…${NC}"
+        if command -v apt-get >/dev/null 2>&1; then
+            apt-get update -qq && apt-get install -y git
+        elif command -v dnf >/dev/null 2>&1; then dnf -y install git
+        elif command -v yum >/dev/null 2>&1; then yum -y install git
+        elif command -v apk >/dev/null 2>&1; then apk add --no-cache git
+        fi
+    fi
+    if ! command -v git >/dev/null 2>&1; then
+        echo -e "${RED}[错误] 需要 git 才能更新服务端${NC}" >&2; return 1
+    fi
+    if [[ ! -d "$SRC_DIR/server" ]]; then
+        echo -e "${RED}[错误] 未检测到服务端安装（缺少 $SRC_DIR/server），请先「安装服务端」${NC}" >&2
+        return 1
+    fi
+
+    if [[ -d "$SRC_DIR/.git" ]]; then
+        echo -e "${YELLOW}[信息] 拉取最新源码并同步到 ${REPO_BRANCH}（丢弃本地对源码的改动）…${NC}"
+        local _old _new
+        _old="$(git -C "$SRC_DIR" rev-parse --short HEAD 2>/dev/null || echo '')"
+        sync_source_ref || { echo -e "${RED}[错误] 同步源码失败（分支/tag 不存在或无网络？）: ${REPO_BRANCH}${NC}" >&2; return 1; }
+        _new="$(git -C "$SRC_DIR" rev-parse --short HEAD 2>/dev/null || echo '')"
+        # 直观展示本次拉取了哪些提交（更新内容一目了然）
+        if [[ -n "$_old" && "$_old" != "$_new" ]]; then
+            echo -e "${GREEN}[更新] 源码 ${_old} → ${_new}，本次变更：${NC}"
+            git -C "$SRC_DIR" --no-pager log --oneline --no-decorate "${_old}..${_new}" | sed 's/^/       · /'
+        elif [[ "$_old" == "$_new" ]]; then
+            echo -e "${GREEN}[信息] 源码已是最新 (${_new})，无新提交${NC}"
+        fi
+    else
+        # 早期手动拷贝部署（无 .git）：改造为 git 跟踪，便于后续一键更新；
+        # .env 等未跟踪文件不会被覆盖。
+        echo -e "${YELLOW}[信息] 当前为非 git 手动部署，改造为 git 跟踪以便更新…${NC}"
+        git -C "$SRC_DIR" init -q
+        git -C "$SRC_DIR" remote add origin "$REPO_GIT" 2>/dev/null \
+          || git -C "$SRC_DIR" remote set-url origin "$REPO_GIT"
+        git -C "$SRC_DIR" fetch origin "$REPO_BRANCH" -q
+        git -C "$SRC_DIR" checkout -B "$REPO_BRANCH" -f FETCH_HEAD
+        git -C "$SRC_DIR" branch --set-upstream-to="origin/$REPO_BRANCH" "$REPO_BRANCH" 2>/dev/null || true
+    fi
+
+    # 关键：源码已同步到最新，但当前进程仍是「旧脚本」的内存逻辑。
+    # 重新执行磁盘上的最新 diting.sh，确保后续停旧容器/重建用的是最新代码，
+    # 避免「拉了新代码却跑着旧脚本」导致端口冲突等问题。用 SP_REEXECED 防自循环。
+    if [[ -z "${SP_REEXECED:-}" && -f "$SRC_DIR/diting.sh" ]]; then
+        echo -e "${YELLOW}[信息] 重新加载磁盘上的最新 diting.sh 以应用更新…${NC}"
+        # --force 必须一并传下去：新进程若丢掉该开关，备份失败时又会中止，形成"跳过不了"的怪圈
+        if [[ "${A_FORCE:-0}" == "1" ]]; then
+            SP_REEXECED=1 exec bash "$SRC_DIR/diting.sh" --update-server --force
+        else
+            SP_REEXECED=1 exec bash "$SRC_DIR/diting.sh" --update-server
+        fi
+    fi
+
+    cd "$SRC_DIR/server"
+
+    # ── 升级前备份数据库（A5）──────────────────────────────────────────────
+    # 必须在 `compose down` 之前：locate_db 的 docker 分支要靠 `docker ps` 找到携带
+    # server-data 卷的容器，容器停了就定位不到库，备份会直接失败。
+    # 备份失败默认中止升级（源码已 reset 但容器未重建，旧容器仍在跑，损失最小）；
+    # --force 可跳过。
+    _init_backup_dir
+    local _bak=""
+    _bak="${DB_BACKUP_DIR}/monitor_$(date +%Y%m%d_%H%M%S)_pre-upgrade.db"
+    echo -e "${YELLOW}[信息] 升级前备份数据库 → ${_bak}${NC}"
+    if do_backup "$_bak" 0; then
+        # do_backup 压缩成功后会把 <path> 换成 <path>.gz 并删除原文件，
+        # 此处必须回读真实产物名，否则后面的提示与回滚命令都指向一个不存在的路径。
+        [[ -f "${_bak}.gz" && ! -f "$_bak" ]] && _bak="${_bak}.gz"
+        echo -e "${GREEN}[OK]   数据库已备份 → ${_bak}${NC}"
+    else
+        if [[ "${A_FORCE:-0}" == "1" ]]; then
+            echo -e "${YELLOW}[警告] 升级前备份失败，已按 --force 继续（风险自负）${NC}"
+            _bak=""
+        else
+            echo -e "${RED}[错误] 升级前备份失败，已中止升级（当前容器仍在运行旧版本）${NC}" >&2
+            echo -e "       排查磁盘/权限后重试；确认无需备份可加 --force 跳过" >&2
+            return 1
+        fi
+    fi
+
+    # 密钥迁移（D7）：compose 已不再注入 ADMIN_TOKEN，停容器前先把 .env 明文转哈希入库，
+    # 否则升级后服务端读不到凭据，会误判为"未安装"。
+    migrate_env_admin_token
+    # 存量升级同样要补 SESSION_SECRET：否则 --upgrade 后每次重启丢登录态、分发链接作废。
+    ensure_session_secret
+
+    # 先停掉旧容器并释放端口，避免「端口已被占用」导致新容器起不来
+    echo -e "${YELLOW}[信息] 停止旧容器并释放端口…${NC}"
+    docker compose down --remove-orphans 2>/dev/null || true
+    # 兜底：端口仍被任意容器占用（孤儿容器 / 其它 compose 项目）时强制移除。
+    # 端口从 .env 的 PORT 读，避免安装时选了非 8081 导致这里漏清理。
+    local port _cid
+    port="$(sed -n 's/^PORT=//p' .env 2>/dev/null | tr -d '\r\n')"
+    port="${port:-8081}"
+    _cid="$(docker ps -q --filter "publish=${port}" 2>/dev/null | head -n1)"
+    if [[ -n "$_cid" ]]; then
+        echo -e "${YELLOW}[信息] 检测到 ${port} 仍被容器 $_cid 占用，强制移除…${NC}"
+        docker rm -f "$_cid" 2>/dev/null || true
+    fi
+    echo -e "${YELLOW}[信息] 重建并重启服务端…${NC}"
+    date +"%Y-%m-%d %H:%M:%S (%Z)" > build_time.txt
+    git rev-parse --short HEAD > git_hash.txt 2>/dev/null || echo "-" > git_hash.txt
+    if ! docker compose up -d --build; then
+        echo -e "${RED}[错误] 重建失败，服务端可能未启动${NC}" >&2
+        _upgrade_rollback_hint "${_old:-}" "$_bak"
+        return 1
+    fi
+    # 对齐上游的 active 校验：`up -d` 返回 0 只代表容器创建成功，
+    # 构建失败/启动即崩溃常在几秒后才暴露，必须再确认容器真的在运行。
+    local _cid2=""
+    _cid2="$(docker compose ps -q server 2>/dev/null | head -n1)"
+    sleep 2
+    if [[ -z "$_cid2" || "$(docker inspect -f '{{.State.Running}}' "$_cid2" 2>/dev/null)" != "true" ]]; then
+        echo -e "${RED}[错误] 容器未处于运行状态，升级失败${NC}" >&2
+        docker compose logs --tail 30 server 2>/dev/null | sed 's/^/       /' >&2 || true
+        _upgrade_rollback_hint "${_old:-}" "$_bak"
+        return 1
+    fi
+    echo -e "${GREEN}[OK]   服务端已更新并重启${NC}"
+    [[ -n "$_bak" && -f "$_bak" ]] && echo -e "       升级前备份：${_bak}"
+}
+
+# ── 更新：受控端（保留已注册身份，拉取最新 agent 代码）──────────────────────────
+update_agent() {
+    ensure_deps || return 1
+    local envfile="/etc/diting/agent.env"
+    if [[ ! -f "$envfile" ]]; then
+        echo -e "${RED}[错误] 未检测到受控端安装（缺少 $envfile），请先「安装受控端」${NC}" >&2
+        return 1
+    fi
+    # 从已存 env 读取注册身份，用户无需重新输入令牌
+    local SERVER_URL="" AGENT_ID="" AGENT_TOKEN="" INTERVAL=15 PROBE_TARGETS="" MONTH_ROTATE=0 k v
+    while IFS='=' read -r k v; do
+        case "$k" in
+            SERVER_URL)     SERVER_URL="$v" ;;
+            AGENT_ID)       AGENT_ID="$v" ;;
+            AGENT_TOKEN)    AGENT_TOKEN="$v" ;;
+            INTERVAL)       INTERVAL="$v" ;;
+            PROBE_TARGETS)  PROBE_TARGETS="$v" ;;
+            MONTH_ROTATE)   MONTH_ROTATE="$v" ;;
+        esac
+    done < "$envfile"
+    if [[ -z "$SERVER_URL" || -z "$AGENT_ID" || -z "$AGENT_TOKEN" ]]; then
+        echo -e "${RED}[错误] $envfile 缺少必要参数，请重新「安装受控端」${NC}" >&2
+        return 1
+    fi
+    echo -e "${YELLOW}[信息] 更新受控端（保留已注册身份，拉取最新 agent 代码）…${NC}"
+    echo -e "  服务端: ${GREEN}$SERVER_URL${NC}  节点: ${GREEN}$AGENT_ID${NC}"
+
+    # 强制从 GitHub 拉取最新 agent 载荷（无论本脚本是否本地旧版），保证更新到最新
+    local tmp; tmp="$(mktemp -d)"
+    echo -e "${YELLOW}[信息] 从 ${REPO_RAW}/agent-go 下载最新受控端载荷（Go 版）…${NC}"
+    if ! download_list "$REPO_RAW/agent-go" "$tmp" "install.sh uninstall.sh diting-agent.service"; then
+        echo -e "${RED}[错误] 下载受控端载荷失败${NC}" >&2
+        rm -rf "$tmp"; return 1
+    fi
+    chmod +x "$tmp/install.sh"
+    # 复用 agent-go/install.sh，传入已存身份 → 覆盖二进制与 unit 并重启服务。
+    # 必须回传 PROBE_TARGETS 与 MONTH_ROTATE：install.sh 仅在显式传参时才写这些键，
+    # 否则更新后用户自定义的探测目标 / 流量重置日会被覆盖丢失。
+    local -a re_args=(--server "$SERVER_URL" --id "$AGENT_ID" --token "$AGENT_TOKEN" --interval "$INTERVAL" --month-rotate "${MONTH_ROTATE:-0}")
+    [[ -n "$PROBE_TARGETS" ]] && re_args+=(--probe-targets "$PROBE_TARGETS")
+    bash "$tmp/install.sh" "${re_args[@]}"
+    rm -rf "$tmp"
+    echo -e "${GREEN}[OK]   受控端已更新并重启${NC}"
+}
+
+# ── 状态 / 卸载 ────────────────────────────────────────────────────────────────
+# ── 服务端运行控制（原生 systemd / Docker 双形态）──────────────────────────────
+# 脚本的「安装 / 更新」只覆盖 Docker 形态，但存量部署有原生化（systemd 单元
+# diting-server.service）的：此前菜单没有任何启停入口，status 也只查 compose，
+# 导致 `sudo bash diting.sh` 对运行中的原生服务端完全无效。
+# 这里补一层形态探测 + 统一控制：
+#   systemd → systemctl start/stop/restart diting-server
+#   docker  → docker compose up -d / stop / restart server
+# 探测顺序 systemd 优先：原生机器上通常也装了 docker（跑别的服务），
+# 反过来会让原生实例被误判成容器。
+server_deploy_mode() {
+    # 单元文件路径可覆盖：非标准安装位置、以及单测里隔离真实单元时用。
+    local unit_file="${DITING_SERVER_UNIT_FILE:-/etc/systemd/system/diting-server.service}"
+    if systemctl cat diting-server.service >/dev/null 2>&1; then
+        echo "systemd"
+        return 0
+    fi
+    if [[ -f "$unit_file" ]]; then
+        echo "systemd"
+        return 0
+    fi
+    if [[ -d "$SRC_DIR/server" ]]; then
+        echo "docker"
+        return 0
+    fi
+    echo ""
+}
+
+# 原生部署的 systemd 单元工作目录（Docker 形态输出空）。
+server_workdir() {
+    systemctl show -p WorkingDirectory --value diting-server.service 2>/dev/null | tr -d '\r\n' || true
+}
+
+# 服务端环境文件位置（运行目录分离）：优先取 systemd 单元的 EnvironmentFile
+#（.env 位于仓库树外 server-data/.env），回退单元工作目录下 .env（旧布局兼容）。
+server_env_file() {
+    local wd envf
+    envf="$(systemctl cat diting-server.service 2>/dev/null | sed -n 's/^EnvironmentFile=-\?//p' | head -n1 | tr -d '\r\n')"
+    wd="$(server_workdir)"
+    for f in "$envf" "$wd/.env"; do
+        if [[ -n "$f" && -f "$f" ]]; then echo "$f"; return 0; fi
+    done
+    return 0
+}
+
+# 原生部署的监听端口：读服务端环境文件，读不到时调用方回退 8081（server.js 默认值）。
+server_native_port() {
+    local envf
+    envf="$(server_env_file)"
+    [[ -n "$envf" ]] || return 0
+    sed -n 's/^PORT=//p' "$envf" 2>/dev/null | head -n1 | tr -d '\r\n'
 }
 
 # server_ctl start|stop|restart|status —— 按部署形态分派。

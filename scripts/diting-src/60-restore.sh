@@ -94,9 +94,22 @@ _restore_ensure_started() {
 
 # 外层只补审计：恢复会覆盖当前库，API 侧那条 request_restore_backup 记录会随
 # 旧库一起消失（F8.6），所以结果必须在新库里再记一条（via=script）。
+# O5-6：交互恢复 vs 专用恢复入口分离。
+# 交互 --restore 在非 TTY 且无显式确认时拒绝，管道 yes 不能代替。
+# 后端按钮依赖的 --process-restore 保留 RESTORE_ASSUME_YES=1 专用旁路。
 do_restore() {
     local in_path="${1:-}" rc=0
     RESTORE_RESULT=""
+    # O5-6：非 TTY 且无显式确认时拒绝
+    if [[ "${RESTORE_ASSUME_YES:-}" != "1" && ! -t 0 ]]; then
+        echo -e "${RED}[错误] 非交互环境（管道/后台）不允许交互恢复；请使用 --process-restore 或设置 RESTORE_ASSUME_YES=1${NC}" >&2
+        RESTORE_RESULT=cancelled
+        return 1
+    fi
+    if [[ "${RESTORE_ASSUME_YES:-}" != "1" && -t 0 ]]; then
+        read -r -p "确认恢复？输入 yes 继续: " confirm || { RESTORE_RESULT=cancelled; echo "已取消"; return 0; }
+        [[ "$confirm" == "yes" ]] || { RESTORE_RESULT=cancelled; echo "已取消"; return 0; }
+    fi
     _restore_apply "$in_path" || rc=$?
     local result="${RESTORE_RESULT:-failed}"
     [[ $rc -eq 0 && -z "$RESTORE_RESULT" ]] && result=ok
@@ -200,12 +213,7 @@ _restore_apply() {
     # 非交互场景（cron 调 --process-restore，或 stdin 非终端）无法回答确认：
     # 此时放行 —— 后台「恢复」按钮本身已是管理员显式操作（写保护 + 审计日志），
     # 且流程内已强制自动备份当前状态可回滚，不再要求第二次人工确认。
-    if [[ -t 0 && "${RESTORE_ASSUME_YES:-}" != "1" ]]; then
-        read -r -p "确认恢复？输入 yes 继续: " confirm || { RESTORE_RESULT=cancelled; echo "已取消"; return 0; }
-        [[ "$confirm" == "yes" ]] || { RESTORE_RESULT=cancelled; echo "已取消"; return 0; }
-    else
-        echo -e "${YELLOW}[信息] 非交互执行（后台请求/管道），跳过二次确认${NC}"
-    fi
+    # 确认提示由 do_restore（上层）负责，_restore_apply 不做 TTY 判断。
 
     # ── 恢复前自动备份（后悔药）──────────────────────────────────────────────
     echo -e "${YELLOW}[信息] 自动备份当前数据库（恢复失败可回滚）…${NC}"
