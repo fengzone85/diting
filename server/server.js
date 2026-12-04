@@ -1,10 +1,10 @@
 const path = require('path');
 const fs = require('fs');
-const crypto = require('crypto');
 const express = require('express');
 const db = require('./src/db');
 // 主题目录解析 / nonce 集合的唯一事实源（S5/F10）。变量名避开下文 SPA 路由里的局部 theme。
 const themeStore = require('./src/theme');
+const themeRuntime = require('./src/theme-runtime');
 const api = require('./src/api');
 const compat = require('./src/compat');
 const { handleRpc } = require('./src/compat-rpc');
@@ -19,7 +19,6 @@ const rollup = require('./src/rollup');
 // F8.6：恢复后一致性审查（diting.sh 在替换数据库前写入 pending 标记）
 const restoreAudit = require('./src/restore-audit');
 const { ipWhitelist, SESSION_TTL } = require('./src/auth');
-const { rateLimitTouch } = require('./src/ratelimit');
 const { sanitizeCss, validateManifest, mergeThemeConfig } = require('./src/validate');
 const { hasAdminToken, verifyAdminToken, hashAdminToken, tokenIssue, MIN_LEN } = require('./src/token-policy');
 // Node ≥15 起，未捕获的 promise rejection 默认会杀掉进程（--unhandled-rejections=throw）。
@@ -352,77 +351,6 @@ app.use('/api', compat.router);
 // 否则回退到内置默认 public/index.html。主题目录名经白名单校验，杜绝路径穿越。
 //
 // 部分社区皮肤需要比 diting 默认更宽松的 CSP（内联脚本、Iconify/IP 地理定位等外部源）。
-// 为守住「admin/API 页保持严格、仅首页主题页放宽」的边界，这里按请求生成一次性 nonce，
-// 注入到主题的 inline <script>，并仅对本次响应覆盖 CSP 头。子资源（JS/CSS/图片）沿用文档策略，
-// 无需单独设头。nonce 每次请求随机生成，不可复用，不可预测。
-function themeRelaxedCsp(nonce) {
-  // connect-src 白名单是「社区主题实际会直连的外部只读服务」：图标（Iconify 三源）、
-  // IP 地理定位（ipwho.is / ipapi.co / api.ip.sb）、汇率换算（open.er-api.com /
-  // api.frankfurter.app，社区主题用来显示本币价格）。这些都是只读 GET，
-  // 不引入新的数据外发面；脚本源仍限定 'self' + 一次性 nonce。
-  return `default-src 'self'; script-src 'self' 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.iconify.design https://api.simplesvg.com https://api.unisvg.com https://ipwho.is https://ipapi.co https://api.ip.sb https://open.er-api.com https://api.frankfurter.app; font-src 'self' data:`;
-}
-// 把 nonce 注入主题的每一个 inline <script>（没有 src 的那些），外部模块脚本不受影响。
-function injectNonce(html, nonce) {
-  return html.replace(/<script(?![^>]*\bsrc=)/g, `<script nonce="${nonce}"`);
-}
-// 第三方生态主题的构建产物普遍用根绝对路径引用资源（`/assets/index-xxx.js`、`href="/favicon.ico"`、
-// `src="/admin-app/..."`），而 diting 把主题挂在 /themes/<short>/ 下。原样投放会让这些请求落到
-// diting 自己的 /assets 上（404 或串到 SPA 资源）。
-// 原则：**不改模板产物**（可随时用官方 zip 覆盖/升级），改由服务端在投放 index.html 时按主题目录
-// 的实际一级条目重写根绝对引用——只有首段能在主题包内找到（assets/、images/、favicon.ico、admin-app/…）
-// 才加 `/themes/<short>/` 前缀；主题自己的 SPA 路由链接（如 `/instance/<uuid>`）保持原样。
-// 上游官方 web/public/public.go:57-79：按 cookie `language` 替换 <html lang>。
-// 只接受 [A-Za-z0-9-] 且长度 2-32，避免把任意内容拼进 HTML。
-function readThemeLanguageCookie(req) {
-  const raw = req && req.headers ? req.headers.cookie : '';
-  if (!raw) return '';
-  const m = /(?:^|;\s*)language=([^;]+)/.exec(raw);
-  if (!m) return '';
-  let v = m[1];
-  try { v = decodeURIComponent(v); } catch { /* 非法编码时保留原值 */ }
-  v = v.trim().replace(/_/g, '-');
-  if (v.length < 2 || v.length > 32 || !/^[A-Za-z0-9-]+$/.test(v)) return '';
-  return v;
-}
-
-// 上游官方主题页字面量替换（web/public/public.go:200-241 的 strings.NewReplacer）。
-// 官方主题包内没有 {{...}} 变量占位符，禁止自造占位符名；/admin、/terminal 不替换（:200-208）。
-// 管理员自定义 HTML 属受信任输入，原样注入到公开主题页（R16 信任模型）；
-// 未配置（空值）时保留原 HTML，避免空标题/空描述破坏现有主题。
-function applyOfficialHtmlReplacements(html, req) {
-  const p = (req && req.path) || '';
-  if (p.startsWith('/admin') || p.startsWith('/terminal')) return html;
-  const ui = db.getUiSettings();
-  let out = html;
-  if (ui.site_title) out = out.replace('<title>Komari Monitor</title>', `<title>${ui.site_title}</title>`);
-  if (ui.site_description) out = out.replace('A simple server monitor tool.', ui.site_description);
-  if (ui.custom_head) out = out.replace('</head>', ui.custom_head + '</head>');
-  if (ui.custom_body) out = out.replace('</body>', ui.custom_body + '</body>');
-  const lang = readThemeLanguageCookie(req);
-  if (lang) {
-    const forms = [
-      ['<html lang="en">', `<html lang="${lang}">`],
-      ["<html lang='en'>", `<html lang='${lang}'>`],
-      ['<html>', `<html lang="${lang}">`]
-    ];
-    for (const [from, to] of forms) {
-      if (out.includes(from)) { out = out.replace(from, to); break; }
-    }
-  }
-  return out;
-}
-
-function adaptThemeHtml(html, assetDir, urlBase, req) {
-  let entries;
-  try { entries = new Set(fs.readdirSync(assetDir)); } catch { entries = new Set(); }
-  const rewritten = html.replace(/\b(src|href)="(\/(?!\/)[^"]*)"/g, (match, attr, url) => {
-    const rest = url.slice(1);
-    const seg = rest.split(/[/?#]/)[0];
-    return entries.has(seg) ? `${attr}="${urlBase}${rest}"` : match;
-  });
-  return applyOfficialHtmlReplacements(rewritten, req);
-}
 // 主题包根：安装目录（THEMES_DIR，随数据卷持久）优先，其次只读内置目录（public/themes）。
 // 通配静态路由的 subPath 自带 dist/ 前缀，故这里必须返回包根而不是投放根。
 function resolveThemeRoot(id) {
@@ -508,14 +436,9 @@ app.get(/^\/themes\/([A-Za-z0-9_-]+)\/(.*)$/, (req, res, next) => {
   if (!assets) return next();
   const indexPath = path.join(assets.assetDir, 'index.html');
   if (!fs.existsSync(indexPath)) return next();
-  const html = adaptThemeHtml(fs.readFileSync(indexPath, 'utf8'), assets.assetDir, assets.urlBase, req);
   res.setHeader('Cache-Control', 'no-store, must-revalidate');
-  if (THEME_NEEDS_NONCE.has(id)) {
-    const nonce = crypto.randomBytes(16).toString('base64');
-    res.setHeader('Content-Security-Policy', themeRelaxedCsp(nonce));
-    return res.send(injectNonce(html, nonce));
-  }
-  return res.send(html);
+  return themeRuntime.serveThemePage(res, indexPath, assets.assetDir, assets.urlBase,
+    db.getUiSettings(), req.path, req.headers.cookie, THEME_NEEDS_NONCE.has(id));
 });
 
 // 裸主题根路径（如 /themes/<short>）：返回主题 index.html。
@@ -525,14 +448,9 @@ app.get(/^\/themes\/([A-Za-z0-9_-]+)\/?$/, (req, res, next) => {
   if (!assets) return next();
   const indexPath = path.join(assets.assetDir, 'index.html');
   if (!fs.existsSync(indexPath)) return next();
-  const html = adaptThemeHtml(fs.readFileSync(indexPath, 'utf8'), assets.assetDir, assets.urlBase, req);
   res.setHeader('Cache-Control', 'no-store, must-revalidate');
-  if (THEME_NEEDS_NONCE.has(id)) {
-    const nonce = crypto.randomBytes(16).toString('base64');
-    res.setHeader('Content-Security-Policy', themeRelaxedCsp(nonce));
-    return res.send(injectNonce(html, nonce));
-  }
-  return res.send(html);
+  return themeRuntime.serveThemePage(res, indexPath, assets.assetDir, assets.urlBase,
+    db.getUiSettings(), req.path, req.headers.cookie, THEME_NEEDS_NONCE.has(id));
 });
 
 // 旧初始化页（/setup.html）已由 SPA 内安装向导 /install 取代（复刻参考面板安装向导：
@@ -614,14 +532,9 @@ app.get('/{*splat}', (req, res, next) => {
     if (fp && fs.existsSync(fp)) {
       // 第三方社区主题页：用一次性 nonce 放宽 CSP，仅覆盖本次响应。
       // admin.html / setup.html / api 等其他路由仍走全局严格 CSP，不受影响。
-      const html = adaptThemeHtml(fs.readFileSync(fp, 'utf8'), assets.assetDir, assets.urlBase, req);
       res.setHeader('Cache-Control', 'no-store, must-revalidate');
-      if (THEME_NEEDS_NONCE.has(theme)) {
-        const nonce = crypto.randomBytes(16).toString('base64');
-        res.setHeader('Content-Security-Policy', themeRelaxedCsp(nonce));
-        return res.send(injectNonce(html, nonce));
-      }
-      return res.send(html);
+      return themeRuntime.serveThemePage(res, fp, assets.assetDir, assets.urlBase,
+        db.getUiSettings(), req.path, req.headers.cookie, THEME_NEEDS_NONCE.has(theme));
     }
   }
   // 无后缀 + 非 SPA 前缀 + default 主题（如 /nope）：同样返回 Vue 入口，由前端
@@ -814,284 +727,41 @@ const server = app.listen(PORT, () => {
 // 依赖 ws 包；若未安装则降级（REST 兼容接口 /api/public、/api/nodes、/api/recent 仍可用）。
 // M-5：公开快照端点无鉴权，需限制资源消耗：① 仅当 public_enabled 开启才开放；
 // ② 按客户端 IP 限制并发连接数与新建速率，防资源耗尽型攻击。
-const WS_MAX_CONCURRENT = 5;   // 单 IP 最大并发连接
-const WS_MAX_PER_MIN = 20;     // 单 IP 每分钟最大新建连接数
 // E1（SEC-02）：/api/rpc2 每连接消息级令牌桶。连接级限额挡不住「单连接高频发消息」
 // （每条都触发 handleRpc，重方法可打满 worker）。阈值按真实社区主题流量校准：
 // 最重的 glass 主题轮询下限 1s/次（dataUpdateInterval∈[1,60]，默认 3s）+ 60s 节点刷新
 // ≈ 1.02 msg/s；purcarte 2s/次 = 0.5 msg/s；初始化突发 <10 条。burst 20 / refill 10/s
 // 对最坏持续流量留 ~10 倍余量（2026-11-13 隔离实例 + headless 实测见方案 Batch E 验收）。
-const WS_RPC_BURST = 20;          // 桶容量（初始化突发 + 详情页并发查询）
-const WS_RPC_REFILL_PER_SEC = 10; // 每秒补充令牌数
-const WS_RPC_MAX_VIOLATIONS = 100; // 累计超额次数超过即断连（正常主题永不触达）
-const wsConns = new Map();     // ip -> Set(ws)
-const wsHits = new Map();      // ip -> { reset, count }
-// 审查 C3/C-3：计数走公共实现（惰性过期 + 淘汰最旧）；原整表 clear 定时器会把
-// 60s 窗口截断到 1s，攻击者跨重置边界可得 2 倍新建配额，已移除。
+// ---- 实时传输（Batch 3B：WS/SSE 状态、限流、广播、RPC dispatcher 抽出到 realtime.js）----
+const { createRealtime } = require('./src/realtime');
+const realtime = createRealtime({
+  db,
+  compatSnapshot: () => JSON.stringify(compat.snapshot()),
+  compatStatus: () => compat.getNodesLatestStatus(),
+  handleRpc,
+  trustProxyResolved: TRUST_PROXY_RESOLVED,
+});
+realtime.startTimers();
 
-// ── 公开快照共享缓存（PR-10 / 体检 Section 06）─────────────────────────────
-// 原先 /api/clients（每连接 5s）、/api/clients/sse（每连接 5s）各自调用并序列化
-// compat.snapshot()：N 个连接 = N 次 DB 读取 + N 次 JSON.stringify。
-// 现提升到模块级，全局每 5s 只构造一次，所有消费者（WS 广播 + SSE 各自 write）复用。
-let publicSnapStr = '';
-setInterval(() => {
-  try { publicSnapStr = JSON.stringify(compat.snapshot()); } catch { /* 保留上次快照 */ }
-}, 5000).unref?.();
-try { publicSnapStr = JSON.stringify(compat.snapshot()); } catch { /* 首连前构造失败则等下次定时器 */ }
-function wsClientIp(req) {
-  // 默认只用 TCP 源地址，不读 X-Forwarded-For——XFF 可被直连攻击者伪造，
-  // 用于绕过 WebSocket 并发/速率限制。req.socket.remoteAddress 是真实连接源，不可伪造。
-  // P2-3：连接来自可信反代（与 Express trust proxy 同判定，见 proxyLoopback）时才
-  // 采信 X-Real-IP（本机 nginx 显式设置），兼顾反代拓扑下 per-IP 限额的公平性；
-  // 不可信来源拿不到该待遇，伪造头无法绕过。
-  const sock = (req.socket && req.socket.remoteAddress) || 'unknown';
-  if (typeof TRUST_PROXY_RESOLVED === 'function' && TRUST_PROXY_RESOLVED(sock)) {
-    const real = req.headers['x-real-ip'];
-    if (real) return String(real).trim();
-  }
-  return sock;
-}
-// 共用限流函数：/api/clients 与 /api/rpc2 共享同一套并发/速率计数器
-function wsRateLimit(ip) {
-  if (!rateLimitTouch(wsHits, ip, 60000, WS_MAX_PER_MIN)) return false;
-  let set = wsConns.get(ip);
-  if (!set) { set = new Set(); wsConns.set(ip, set); }
-  if (set.size >= WS_MAX_CONCURRENT) return false;
-  return set;
-}
 try {
   const { WebSocketServer } = require('ws');
-
   // 单一 WebSocketServer（noServer 模式），在 upgrade 事件中按 path 分发给不同主题协议。
   // 注意：不可为 /api/clients 与 /api/rpc2 各建一个非 noServer 的 WSS 共享同一 server——
-  // 那样 path 不匹配的 upgrade 会被第一个 WSS 以 HTTP 400 拒绝（ws 库默认行为），
-  // 导致主题连接 /api/rpc2 失败、实时/负载数据全部拉不到。
-  // maxPayload（P1-9）：匿名连接可发超大帧耗内存，限 1MiB（主题订阅/心跳远小于此），
-  // 超限 ws 以 1009 关闭连接。
+  // 那样 path 不匹配的 upgrade 会被第一个 WSS 以 HTTP 400 拒绝（ws 库默认行为）。
+  // maxPayload（P1-9）：匿名连接可发超大帧耗内存，限 1MiB。
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
-
-  function attachCommon(ws, req) {
-    // P1-9 配套：超限帧（maxPayload）等会触发 error 事件，ws 连接上不挂监听
-    // 会升级为 uncaughtException 直接崩进程；统一吞掉，由 close 事件收尾。
-    ws.on('error', () => { /* 超限 1009 / 协议错误已由 close 收尾 */ });
-    if (!db.getUiSettings().public_enabled) {
-      try { ws.close(1008, 'public disabled'); } catch {}
-      return;
-    }
-    const ip = wsClientIp(req);
-    const set = wsRateLimit(ip);
-    if (!set) {
-      try { ws.close(1008, 'rate limited'); } catch {}
-      return;
-    }
-    set.add(ws);
-    return set;
-  }
-
-  // /api/clients 专用连接集合（与 /api/rpc2 隔离：后者收到 clients 快照会解析出错）。
-  const clientsSockets = new Set();
-  // 全局广播：替代原先「每连接一个 5s 定时器」，连接数增长时成本恒定。
-  const clientsBroadcastTimer = setInterval(() => {
-    if (!publicSnapStr) return;
-    for (const c of clientsSockets) {
-      try { c.send(publicSnapStr); } catch {}
-    }
-  }, 5000);
-  if (clientsBroadcastTimer.unref) clientsBroadcastTimer.unref();
-
-  // /api/clients：社区主题公开快照（发送 "get" 触发刷新）
-  wss.on('connection', (ws, req, pathname) => {
-    if (pathname !== '/api/clients') return;
-    const set = attachCommon(ws, req);
-    if (!set) return;
-    // 发送共享快照字符串（零序列化成本）；空字符串表示尚未构造成功，跳过本轮
-    const send = () => { if (publicSnapStr) { try { ws.send(publicSnapStr); } catch {} } };
-    clientsSockets.add(ws);
-    send();
-    ws.on('message', () => send());
-    ws.on('close', () => {
-      clientsSockets.delete(ws);
-      set.delete(ws);
-      if (set.size === 0) wsConns.delete(wsClientIp(req));
-    });
-  });
-
-  // /api/rpc2 的状态推送同样改为共享快照（PR-10）：
-  // 原实现每连接每 5s 调一次 getNodesLatestStatus() + 序列化，连接数 × 全量构造。
-  let statusSnapStr = '';
-  const statusSnapTimer = setInterval(() => {
-    try {
-      statusSnapStr = JSON.stringify({ jsonrpc: '2.0', result: compat.getNodesLatestStatus(), id: null });
-    } catch { /* 保留上次快照 */ }
-  }, 5000);
-  if (statusSnapTimer.unref) statusSnapTimer.unref();
-  try {
-    statusSnapStr = JSON.stringify({ jsonrpc: '2.0', result: compat.getNodesLatestStatus(), id: null });
-  } catch { /* 首连前构造失败时保持空串，下次定时器再试 */ }
-
-  // /api/rpc2：社区主题 JSON-RPC 网关
-  wss.on('connection', (ws, req, pathname) => {
-    if (pathname !== '/api/rpc2') return;
-    const set = attachCommon(ws, req);
-    if (!set) return;
-
-    const pushStatus = () => { if (statusSnapStr) { try { ws.send(statusSnapStr); } catch {} } };
-    pushStatus();
-
-    // E1：每连接令牌桶（懒补充，无定时器）。所有入站帧都计费——含非法 JSON，
-    // 否则攻击者可用解析失败帧免费耗 CPU。违规计数累计不清零：合法主题有 ~10 倍
-    // 余量永不触达，只有持续滥用才会攒满断连。
-    let rpcTokens = WS_RPC_BURST;
-    let rpcLastRefill = Date.now();
-    let rpcViolations = 0;
-
-    ws.on('message', (data) => {
-      const now = Date.now();
-      rpcTokens = Math.min(WS_RPC_BURST, rpcTokens + (now - rpcLastRefill) / 1000 * WS_RPC_REFILL_PER_SEC);
-      rpcLastRefill = now;
-      if (rpcTokens < 1) {
-        rpcViolations++;
-        if (rpcViolations > WS_RPC_MAX_VIOLATIONS) {
-          try { ws.close(1008, 'rate limited'); } catch {}
-          return;
-        }
-        // id 未知（尚未解析）→ null，符合 JSON-RPC 对解析前错误的约定；
-        // 主题客户端把 id=null 当推送忽略，不会误配对到正常请求。
-        try { ws.send(JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message: 'rate limited' }, id: null })); } catch {}
-        return;
-      }
-      rpcTokens -= 1;
-      let msg = null;
-      try {
-        msg = JSON.parse(data.toString());
-      } catch {
-        // 非法 JSON：msg 未解析成功，用 null id 回复，不抛出以免崩进程。
-        try { ws.send(JSON.stringify({ jsonrpc: '2.0', error: { code: -32700, message: 'Parse error' }, id: null })); } catch {}
-        return;
-      }
-      // 批量只在 HTTP POST /api/rpc2 支持：官方 WS 逐条 ReadJSON/WriteJSON，
-      // 且主题 parseJsonRpcResponse 拒绝数组响应（方案 R9「WS 保持单条」）。
-      if (Array.isArray(msg)) {
-        try {
-          ws.send(JSON.stringify({ jsonrpc: '2.0', error: { code: -32600, message: 'batch not supported over WebSocket' }, id: null }));
-        } catch {}
-        return;
-      }
-      // 审查 C4：handleRpc 异步化（内部重聚合走 worker 线程，不阻塞事件循环）
-      Promise.resolve()
-        .then(() => handleRpc(msg.method, msg.params))
-        .then((result) => {
-          try { ws.send(JSON.stringify({ jsonrpc: '2.0', result, id: msg.id })); } catch {}
-        })
-        .catch((err) => {
-          try {
-            ws.send(JSON.stringify({ jsonrpc: '2.0', error: { code: err.code || -32603, message: err.message || 'error' }, id: msg ? msg.id : null }));
-          } catch {}
-        });
-    });
-
-    // 无每连接定时器需清理（状态推送已改由模块级 statusSnapTimer 广播）
-    ws.on('close', () => {
-      set.delete(ws);
-      if (set.size === 0) wsConns.delete(wsClientIp(req));
-    });
-  });
-
-  server.on('upgrade', (req, socket, head) => {
-    let pathname = req.url || '/';
-    const q = pathname.indexOf('?');
-    if (q >= 0) pathname = pathname.slice(0, q);
-    if (pathname !== '/api/clients' && pathname !== '/api/rpc2') {
-      // 非主题 WS 路径：交由其他 handler（若有），否则关闭避免悬挂。
-      try { socket.destroy(); } catch {}
-      return;
-    }
-    wss.handleUpgrade(req, socket, head, (ws) => {
-      wss.emit('connection', ws, req, pathname);
-    });
-  });
+  realtime.attachWss(wss);
+  realtime.attachUpgrade(server, wss);
   console.log('[monitor] theme-compat WebSocket (/api/clients, /api/rpc2) enabled');
 } catch (e) {
   console.warn('[monitor] theme-compat WebSocket 未启用（缺少 ws 包，仅 REST 兼容可用）：', e.message);
 }
 
 // SSE 端点 /api/clients/sse：覆盖仅支持 SSE（不支持 WebSocket）的社区主题。
-// 与 WebSocket /api/clients 同构：受 public_enabled 约束，每 5s 推送一次 compat.snapshot()，
-// 事件格式为「data: <json>\n\n」（浏览器 EventSource 原生消费）。
-//
-// 审查 C1/C-2 加固：
-//   C1 — 与 WS 对称地按源 IP 限制并发连接数与新建速率（此前 SSE 完全无限制，
-//        未认证即可开任意条长连接，每条各持一个 5s setInterval）。
-//   C-2 — 背压自保：客户端只建连不读 socket 时 Node 写缓冲持续累积，
-//          write 返回 false 且缓冲超上限即断连清定时器，防单连接 OOM
-//          （per-IP 并发限制对此无效，必须叠加）。
-// 计数器独立于 WS（wsHits/wsConns）：避免 SSE 流量耗尽 WS 限额或相互干扰。
-const SSE_MAX_CONCURRENT = 5;              // 单 IP 最大并发 SSE 连接
-const SSE_MAX_PER_MIN = 20;                // 单 IP 每分钟最大新建连接数
-const SSE_MAP_CAP = 10000;                 // sseHits Map 上限，防大量不同 IP 撑爆内存
-const SSE_MAX_BUFFER_BYTES = 16 * 1024 * 1024; // 单连接写缓冲上限（16MB）
-const sseConns = new Map();                // ip -> Set(res)
-const sseHits = new Map();                 // ip -> { reset, count }
-function sseRateLimit(ip) {
-  const now = Date.now();
-  // 惰性过期：只删过期条目，不清表——整表 clear 会把当前攻击者计数一并清零（审查 C3）
-  if (sseHits.size >= SSE_MAP_CAP) {
-    for (const [k, v] of sseHits) { if (now > v.reset) sseHits.delete(k); }
-    if (sseHits.size >= SSE_MAP_CAP) return false; // 仍满：fail closed
-  }
-  let rec = sseHits.get(ip);
-  if (!rec || now > rec.reset) rec = { reset: now + 60000, count: 0 };
-  rec.count++;
-  sseHits.set(ip, rec);
-  if (rec.count > SSE_MAX_PER_MIN) return false;
-  let set = sseConns.get(ip);
-  if (!set) { set = new Set(); sseConns.set(ip, set); }
-  if (set.size >= SSE_MAX_CONCURRENT) return false;
-  return set;
-}
+// 与 WebSocket /api/clients 同构：受 public_enabled 约束，每 5s 推送一次 compat.snapshot()。
+// 审查 C1/C-2：per-IP 限流 + 背压自保（写缓冲超上限即断连）。
 try {
-  app.get('/api/clients/sse', (req, res) => {
-    if (!db.getUiSettings().public_enabled) {
-      return res.status(403).json({ status: 'error', message: 'public page disabled' });
-    }
-    // 与 WS 一致：只用 TCP 源地址判定，不读可伪造的 X-Forwarded-For
-    const ip = wsClientIp(req);
-    const set = sseRateLimit(ip);
-    if (!set) {
-      return res.status(429).json({ status: 'error', message: 'too many sse connections' });
-    }
-    res.writeHead(200, {
-      'Content-Type': 'text/event-stream; charset=utf-8',
-      'Cache-Control': 'no-cache, no-transform',
-      'Connection': 'keep-alive',
-      'X-Accel-Buffering': 'no' // 禁用 Nginx 缓冲，确保实时推送
-    });
-    // PR-10：复用模块级共享快照，不再每连接独立序列化（N 连接 = N 次构造）
-    let timer = null;
-    let closed = false;
-    const cleanup = () => {
-      if (closed) return;
-      closed = true;
-      if (timer) clearInterval(timer);
-      set.delete(res);
-      if (set.size === 0) sseConns.delete(ip);
-    };
-    const send = () => {
-      if (closed || res.writableEnded || !publicSnapStr) return;
-      let ok;
-      try { ok = res.write('data: ' + publicSnapStr + '\n\n'); } catch { ok = false; }
-      // 背压：write 返回 false 且 socket 缓冲超上限 → 客户端不读，断连自保
-      if (!ok && res.socket && res.socket.writableLength > SSE_MAX_BUFFER_BYTES) {
-        try { res.destroy(); } catch {}
-        cleanup();
-      }
-    };
-    send();
-    timer = setInterval(send, 5000);
-    req.on('close', cleanup);
-    res.on('close', cleanup); // 双保险：req/res 的 close 时序在不同 Node 版本有差异
-    set.add(res);
-  });
+  realtime.attachSse(app);
   console.log('[monitor] theme-compat SSE /api/clients/sse enabled (per-ip limit + backpressure)');
 } catch (e) {
   console.warn('[monitor] theme-compat SSE 未启用：', e.message);
