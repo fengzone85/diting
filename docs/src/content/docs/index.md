@@ -1,6 +1,7 @@
 ---
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
 title: 谛听 · DiTing
 description: 自托管 VPS 监控 · 受控端零入站 · 无指令通道
 template: splash
@@ -34,6 +35,11 @@ hero:
 <<<<<<< HEAD
 >>>>>>> docs/boundary-debt-closeout
 =======
+>>>>>>> docs/boundary-debt-closeout
+=======
+title: 首页
+description: DiTing 文档
+redirect: /diting/intro/
 >>>>>>> docs/boundary-debt-closeout
 ---
 
