@@ -151,9 +151,13 @@ async function analyzeNode(agentId, opts) {
     const summary = sum.summarizeOne(agent, { periodHours });
     const t0 = Date.now();
     try {
-      const r = await provider.analyze(config, summary, {
+      const r = await provider.complete({
         systemPrompt: NODE_SYSTEM_PROMPT,
-        userMessage: buildNodeUserMessage(summary)
+        userMessage: buildNodeUserMessage(summary),
+        model: config.model,
+        baseUrl: config.base_url,
+        apiKey: provider.resolveApiKey(config),
+        timeoutMs: 180000
       });
       const parsed = provider.parseAnalysis(r.text);
       const payload = {

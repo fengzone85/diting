@@ -19,7 +19,7 @@ const http = require('http');
 const dns = require('dns');
 const net = require('net');
 const { URL } = require('url');
-const { SYSTEM_PROMPT, buildUserMessage } = require('./prompt');
+
 const { normalizeIpLiteral } = require('../util');
 
 // ── SSRF 防护：base_url 云元数据地址黑名单 ──────────────────────────────────────
@@ -107,32 +107,28 @@ function resolveApiKey(config) {
   return (config && config.api_key) || '';
 }
 
-// opts.systemPrompt / opts.userMessage：单节点分析等场景可换成专用提示词（默认走日报提示词）。
-async function analyze(config, summary, opts) {
-  const apiKey = resolveApiKey(config);
+// A4-1：Provider 接口收窄为原始补全请求。不理解 summary/prompt，只接收已组装的提示词。
+// prompt 组装与模型输出解析由调用方（report.js/index.js）负责。
+async function complete({ systemPrompt, userMessage, model, baseUrl, apiKey, timeoutMs }) {
   if (!apiKey) {
     const hint = process.env.AI_KEY_FROM_ENV === '1' ? '（已启用 AI_KEY_FROM_ENV，请设置 AI_API_KEY 环境变量）' : '';
     throw new AiError('未配置 API Key' + hint, { retryable: false });
   }
-  if (!config.model) {
+  if (!model) {
     throw new AiError('未配置模型名称', { retryable: false });
   }
 
-  const baseUrl = (config.base_url || 'https://api.openai.com/v1').replace(/\/+$/, '');
-  const endpoint = baseUrl + '/chat/completions';
+  const url = (baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
+  const endpoint = url + '/chat/completions';
 
   // SSRF 防护：校验 base_url 指向的不是云元数据地址，同时获取已解析的 IP（防 DNS rebinding）
-  const resolved = await checkBaseUrl(baseUrl);
-
-  // 单节点分析会传入专用提示词；日报走默认提示词
-  const systemPrompt = (opts && opts.systemPrompt) || SYSTEM_PROMPT;
-  const userMsg = (opts && opts.userMessage) || buildUserMessage(summary);
+  const resolved = await checkBaseUrl(url);
 
   const body = JSON.stringify({
-    model: config.model,
+    model,
     messages: [
       { role: 'system', content: systemPrompt },
-      { role: 'user', content: userMsg }
+      { role: 'user', content: userMessage }
     ],
     temperature: 0.3,    // 低温度：分析报告倾向稳定、可复现
     response_format: { type: 'json_object' } // 强制 JSON 输出（兼容端点支持时生效，不支持则忽略）
@@ -149,7 +145,7 @@ async function analyze(config, summary, opts) {
     // 超时 3 分钟：推理模型（deepseek-r*/v4 系列等）先生成 reasoning_content 再输出，
     // 非流式请求在生成完毕前不返回任何字节，socket 空闲超时极易误伤。
     // 实测 62 节点摘要（~20k tokens）思考+生成约 45s，30s 必超时。日报非实时，放宽以保成功。
-    timeoutMs: 180000,
+    timeoutMs: timeoutMs || 180000,
     resolvedIp: resolved ? resolved.ip : null,
     resolvedFamily: resolved ? resolved.family : null
   });
@@ -162,7 +158,6 @@ async function analyze(config, summary, opts) {
   }
 
   if (data.error) {
-    // API 层错误（如 invalid_api_key、model_not_found、rate_limit_exceeded）
     const msg = data.error.message || JSON.stringify(data.error);
     const status = result.status || 0;
     const retryable = status === 429 || (status >= 500 && status < 600);
@@ -178,7 +173,7 @@ async function analyze(config, summary, opts) {
   return {
     text,
     usage: data.usage || null,
-    model: data.model || config.model
+    model: data.model || model
   };
 }
 
@@ -236,20 +231,8 @@ function httpRequest(urlStr, { method, headers, body, timeoutMs, resolvedIp, res
 }
 
 // 把模型的 JSON 文本解析为结构化对象，容错处理（去 markdown 围栏、截取首个 JSON 对象）。
-function parseAnalysis(text) {
-  if (!text) return null;
-  let t = String(text).trim();
-  // 去掉可能的 ```json ... ``` 围栏（即便要求了不输出，模型偶尔还是会加）
-  t = t.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-  // 截取首个 { 到末尾 }（容错模型在 JSON 前后加了废话）
-  const start = t.indexOf('{');
-  const end = t.lastIndexOf('}');
-  if (start >= 0 && end > start) t = t.slice(start, end + 1);
-  try {
-    return JSON.parse(t);
-  } catch {
-    return null;
-  }
-}
+// A4-2：parseAnalysis 移出 Provider（模型输出解析是应用层职责）。
+// 保留 re-export 以兼容既有测试，后续可移除。
+const { parseAnalysis } = require('./analysis-parser');
 
-module.exports = { analyze, parseAnalysis, checkBaseUrl, resolveApiKey, AiError, _internal: { httpRequest, isDangerousIP } };
+module.exports = { complete, parseAnalysis, checkBaseUrl, resolveApiKey, AiError, _internal: { httpRequest, isDangerousIP } };

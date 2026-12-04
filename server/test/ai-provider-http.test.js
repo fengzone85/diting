@@ -47,7 +47,7 @@ test('DNS 解析异常默认拒绝，且 analyze 不发出 HTTP 请求', async (
   http.request = () => { requests++; throw new Error('must not request'); };
   try {
     await assert.rejects(
-      provider.analyze({ base_url: 'http://provider.invalid/v1', model: 'm', api_key: 'k' }, {}, { userMessage: 'u' }),
+      provider.complete({ systemPrompt: 's', userMessage: 'u', model: 'm', baseUrl: 'http://provider.invalid/v1', apiKey: 'k' }),
       (err) => err instanceof provider.AiError && /域名解析失败/.test(err.message),
     );
     assert.equal(requests, 0);
