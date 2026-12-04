@@ -76,6 +76,24 @@ Content-Type: application/json
 >
 > `net_valid` 是**可选**的网络读取有效性标记：`false` 表示本轮网络读取失败，两个实时速率会落库为 `null`，且本轮不推进流量计数器基线；缺省、`true` 或非布尔值均按有效处理，保持旧 Agent 兼容。失败轮仍会更新心跳、版本与其它指标（容量硬限时仍按既有策略停写历史）。Agent 启动首报没有前样本，速率暂仍为 `0`，与此标记无关。
 
+#### v1 速率可空与缺省语义（速查）
+
+| 字段 | 可空？ | `null` 含义 | `0` 含义 | 缺省行为 |
+|---|---|---|---|---|
+| `net_rx_rate` / `net_tx_rate` | ✅ | 读取失败或未采样 | 真实零速率 | `net_valid` 缺省按有效处理 |
+| `net_rx_month` / `net_tx_month` | ❌ | — | 零流量计数 | 失败轮不推进基线 |
+| `disk_r_rate` / `disk_w_rate` | ✅ | 读取失败 | 真实零速率 | — |
+| `realtime.network.up/down` | ✅ | 同上 | 真实零速率 | — |
+| probes `ms` | ✅ | 不可达或解析超时 | — | 三态：`{ms,ok:true,loss}` / `{ms:null,ok:false,loss:100}` / `{ms:null,ok:null,loss:null}` |
+
+**调用方必须断点绘图**，不得把 `null` 强转为 `0`（零值与「未知」语义不同）。
+
+#### Compat 层已知限制
+
+- `public:queryMetrics`（第三方主题兼容）会**省略**速率为 NULL 的点，而非生成零值点。
+- 其扁平 `records`/`latest`/`realtime` 字段为维持社区主题契约仍可能显示 `0`——**不能据此判断网络真实空闲**。
+- `load_type` 投影白名单的 `Number(...) || 0` 按 flatRecord 契约刻意保留 0 伪值（非 bug）。
+
 ## 标准公开 API（`/api/v1/*`）
 
 端点包括 `/api/v1/sites`、`/nodes`、`/nodes/:uuid`、`/nodes/:uuid/metrics`、`/nodes/:uuid/records`、`/nodes/:uuid/capability`，统一响应信封为 `{ code, message, data }`，并受公开页开关门控。

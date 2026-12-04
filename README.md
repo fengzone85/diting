@@ -13,9 +13,9 @@
   <img src="https://img.shields.io/github/v/release/fengzone85/diting?style=flat-square&color=4ea5d9" alt="version">
   <img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="license">
   <img src="https://img.shields.io/github/actions/workflow/status/fengzone85/diting/test.yml?branch=master&label=tests&style=flat-square" alt="tests">
-  <img src="https://img.shields.io/badge/Node.js-22-339933?style=flat-square&logo=node.js" alt="node">
+  <img src="https://img.shields.io/badge/Node.js-26-339933?style=flat-square&logo=node.js" alt="node">
   <img src="https://img.shields.io/badge/SQLite-3-003b57?style=flat-square&logo=sqlite" alt="sqlite">
-  <img src="https://img.shields.io/badge/Go-1.22-00ADD8?style=flat-square&logo=go" alt="go">
+  <img src="https://img.shields.io/badge/Go-1.24-00ADD8?style=flat-square&logo=go" alt="go">
   <img src="https://img.shields.io/badge/Linux-Docker-2496ED?style=flat-square&logo=docker" alt="linux">
   <img src="https://img.shields.io/badge/Windows-原生-0078D4?style=flat-square&logo=windows" alt="windows">
 </p>
@@ -23,7 +23,7 @@
 ---
 
 **谛听（Diting）** 是一个自托管的 VPS 监控面板：每台受控机跑一个单文件 Go agent，只做出站 HTTPS 上报——
-**不开任何入站端口、不接受任何服务端指令**；服务端用 Node.js + SQLite 渲染 Vue3 管理端，配套告警、审计、
+**不开任何入站端口、不接受任何服务端指令**；服务端用 Node.js 26 + Express 5 + SQLite 渲染 Vue3 管理端，配套告警、审计、
 AI 日报、计费到期、备份恢复与第三方社区皮肤兼容层。
 
 ## ✨ 核心特性
@@ -139,6 +139,8 @@ sudo SP_INSTALL_SHA256=<release-notes 里的 sha256> bash diting.sh --update-scr
 
 ## 🏗️ 架构
 
+> 模块依赖方向、稳定门面与禁止依赖规则见 [架构依赖图](docs/src/content/docs/architecture.md)；测试覆盖见 [测试报告](docs/src/content/docs/test-report.md)。
+
 ```
    受控端（零入站、仅出站 HTTPS + Token）
    ├─ Go agent       (Linux: 单文件二进制 + systemd)
@@ -147,7 +149,7 @@ sudo SP_INSTALL_SHA256=<release-notes 里的 sha256> bash diting.sh --update-scr
              │  POST /api/report（单向；响应仅用于错误日志，从不执行）
              ▼
 ┌────────────────────────────────────────────────────────────┐
-│  谛听 Server（Node.js 22，仅绑 127.0.0.1:8081）             │
+│  谛听 Server（Node.js 26，仅绑 127.0.0.1:8081）             │
 │  ├─ REST API        /api/report · /api/agents · /api/admin  │
 │  ├─ SPA             / · /login · /admin · /node/:id         │
 │  ├─ 主题兼容层    /api/v1/* · /api/clients(WS) · /api/rpc2│
@@ -183,7 +185,7 @@ sudo SP_INSTALL_SHA256=<release-notes 里的 sha256> bash diting.sh --update-scr
 diting/
 ├── diting.sh                # 一键部署/更新/卸载/数据库管理/备份/救援（whiptail TUI）
 ├── docker-compose.yml       # 快速启动（测试用）
-├── server/                  # 服务端（Node.js 22 + Express + SQLite）
+├── server/                  # 服务端（Node.js 26 + Express 5 + SQLite）
 │   ├── server.js            # 入口 + 路由 + WebSocket + SPA/主题 HTML 重写 + prune 调度
 │   ├── src/
 │   │   ├── api.js           # REST API（客户端/设置/告警/计费/审计/备份/主题市场）
@@ -213,7 +215,7 @@ diting/
 │   │   └── src/             # 公开页 / 管理页 / 组件 / composables / services
 │   ├── public/              # SPA 构建产物 + setup 向导 + 内置主题（只读）
 │   │   └── themes/          # 随发行版分发的皮肤；运行时安装的皮肤在 THEMES_DIR
-│   └── test/                # node:test 单测与集成用例（安全/兼容/告警/中继/分发…）
+│   └── test/                # node:test 单测与集成用例（921 用例：安全/兼容/告警/中继/分发…）
 ├── agent-go/                # Go 受控端（Linux / Windows / Docker 共用一套代码）
 │   ├── main.go              # 主循环（自适应档位在 adaptive.go）
 │   ├── install.sh           # Linux 一键安装（优先服务端中继，失败回落 GitHub）
@@ -222,7 +224,7 @@ diting/
 │   ├── reporter/            # 上报 + 重试（不带压缩死选项）
 │   └── config/              # 环境变量解析
 ├── scripts/sign-agent-release.sh   # 发布产物 ed25519 签名
-├── docs/                    # 文档站（Astro，13 篇）
+├── docs/                    # 文档站（Astro，16 篇）
 └── nginx/monitor.conf.example   # TLS 反代 + 限流示例
 ```
 

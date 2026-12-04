@@ -172,6 +172,30 @@ echo 'BACKUP_VISIBLE_DIR=/opt/diting-backups' | sudo tee -a /etc/diting/host.env
 #    Docker 部署 —— 挂载宿主目录进容器，必须重建才生效
 echo 'HOST_BACKUP_DIR=/opt/diting-backups' >> server/.env
 sudo bash diting.sh --update-server
+
+### 部署与升级事务的区别
+
+| 命令 | 行为 | 重启？ | readiness？ | 回滚？ |
+|---|---|---|---|---|
+| `--deploy-server` | 只落文件到运行副本 | ❌ | ❌ | ❌（暂存失败零副作用） |
+| `--update-server` | 升级事务：备份 → 快照 → 暂存 → 激活 → 重启 → readiness | ✅ | ✅ | ✅（失败自动回滚） |
+
+**独立 `--deploy-server`**：暂存目录（rsync/npm ci/语法检查）完成后才 rsync overlay 到运行副本。暂存失败不触碰运行副本，只清理暂存目录。结束后提示「文件已落盘，运行中仍为旧代码，重启后生效」。
+
+**升级事务 `--update-server`**：在 deploy 基础上增加 DB 备份、旧副本快照、服务重启、readiness 探测。失败时按阶段回滚：
+- 暂存失败 → 零副作用（不触碰运行副本）
+- 激活失败 → 只恢复文件副本（不重启、不恢复 DB）
+- 重启/readiness 失败 → 恢复副本 + DB + 重启，再次探测
+
+### 交互恢复 vs 专用恢复
+
+| 入口 | TTY | `RESTORE_ASSUME_YES` | 行为 |
+|---|---|---|---|
+| 终端 `--restore` | ✅ | — | 交互确认（输入 `yes`） |
+| 终端 `--restore` | ❌（管道） | — | **拒绝**（管道 `yes` 不能代替） |
+| `--process-restore`（cron/后台） | ❌ | `1` | 跳过确认（专用旁路） |
+
+后台「恢复」按钮通过 `--process-restore` + `RESTORE_ASSUME_YES=1` 实现，不走交互确认。
 #    原生/systemd 部署（直接跑 node server.js）—— 无需挂载，指同一路径即可
 #    echo 'BACKUP_DIR=/opt/diting-backups' >> server/.env
 #    echo 'RESTORE_TRIGGER=/opt/diting-backups/restore.request' >> server/.env
