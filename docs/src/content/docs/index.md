@@ -4,6 +4,7 @@ description: 自托管 VPS 监控 · 受控端零入站 · 无指令通道
 template: splash
 hero:
   tagline: 自托管 VPS 监控 · 受控端零入站 · 无指令通道
+<<<<<<< HEAD
   image:
     file: ../../assets/logo.png
   actions:
@@ -14,6 +15,14 @@ hero:
     - text: 安全设计
       link: /diting/security/
       icon: seti:shield
+=======
+  actions:
+    - text: 快速开始
+      link: /diting/quick-start/
+      variant: primary
+    - text: 安全设计
+      link: /diting/security/
+>>>>>>> docs/boundary-debt-closeout
 ---
 
 import { Card, CardGrid } from '@astrojs/starlight/components';
