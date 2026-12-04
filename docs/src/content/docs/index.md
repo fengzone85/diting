@@ -1,4 +1,5 @@
 ---
+<<<<<<< HEAD
 title: 谛听 · DiTing
 description: 自托管 VPS 监控 · 受控端零入站 · 无指令通道
 template: splash
@@ -16,12 +17,22 @@ hero:
       link: /diting/security/
       icon: seti:shield
 =======
+=======
+title: 谛听 DiTing
+description: 自托管 VPS 监控 - 受控端零入站 - 无指令通道
+template: splash
+hero:
+  tagline: 自托管 VPS 监控 - 受控端零入站 - 无指令通道
+>>>>>>> docs/boundary-debt-closeout
   actions:
     - text: 快速开始
       link: /diting/quick-start/
       variant: primary
     - text: 安全设计
       link: /diting/security/
+<<<<<<< HEAD
+>>>>>>> docs/boundary-debt-closeout
+=======
 >>>>>>> docs/boundary-debt-closeout
 ---
 
