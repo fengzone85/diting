@@ -5,7 +5,7 @@
 
 <p align="center">
   <strong>自托管 VPS 监控 · 受控端零入站 · 无指令通道</strong><br>
-  <sub>Vue3 SPA 管理端 · 审计日志 · AI 日报 · 主题市场 · 社区主题兼容 · 100 台规模设计</sub><br>
+  <sub>Vue3 SPA 管理端 · 审计日志 · AI 日报 · 主题市场 · 社区主题兼容 · 百台级规模设计</sub><br>
   <a href="README_EN.md">English</a> · <a href="https://fengzone85.github.io/diting/">文档</a> · <a href="https://github.com/fengzone85/diting/issues">反馈</a>
 </p>
 
@@ -24,7 +24,7 @@
 
 **谛听（Diting）** 是一个自托管的 VPS 监控面板：每台受控机跑一个单文件 Go agent，只做出站 HTTPS 上报——
 **不开任何入站端口、不接受任何服务端指令**；服务端用 Node.js 26 + Express 5 + SQLite 渲染 Vue3 管理端，配套告警、审计、
-AI 日报、计费到期、备份恢复与第三方社区皮肤兼容层。
+AI 日报、计费到期、备份恢复与 komari 社区皮肤兼容层。
 
 ## ✨ 核心特性
 
@@ -53,7 +53,7 @@ AI 日报、计费到期、备份恢复与第三方社区皮肤兼容层。
 - **AI 日报** — 服务端定时汇总昨日异常，自动投递日报
 - **月流量累计** — 持久化，跨重启、跨月不丢
 - **计费与到期** — 月/季/年费、自动续期、批量续期
-- **告警通知** — QQ 邮箱 + Telegram + Webhook，采样窗口判定 + 冷却去重
+- **告警通知** — 邮件 + Telegram + Webhook + 飞书/钉钉/企业微信/Slack/Discord 预设（含签名），采样窗口判定 + 冷却去重
 - **Prometheus `/metrics`** — Grafana 友好（强制 HTTPS）
 - **公开状态页** — 游客脱敏视图，无需 Token</td>
 </tr>
@@ -76,13 +76,13 @@ AI 日报、计费到期、备份恢复与第三方社区皮肤兼容层。
 ### ⚡ 管理端与生态
 - **Vue3 SPA** — Vite + Tailwind v4 + TS，玻璃拟态/明亮双主题
 - **主题市场** — ZIP 安装 / URL 导入 / 更新 / 回滚，安全解压 + SSRF 防护
-- **社区主题兼容** — 第三方社区皮肤免改即用（`/?theme=<id>`）
+- **社区主题兼容** — komari 社区皮肤免改即用（`/?theme=<id>`），运行时重写 HTML，不改模板产物
 - **WebSocket 实时推送** — 离线/恢复/告警实时下发
 - **仪表盘自定义** — 拖拽排序、分组、卡片/列表两种模式
 - **备份管理** — 在线快照、上传/下载/恢复、完整性抽查
-- **统一 diting.sh** — 部署+更新+卸载+数据库管理+救援（重置 Token / 清除 IP 白名单），whiptail TUI，无 GUI 回退文本菜单
+- **统一 diting.sh** — 部署+更新+卸载+数据库管理+救援（重置 Token / 清除 IP 白名单），纯文本交互菜单
 - **自助注册** — `SETUP_TOKEN` 一键建客户端，可要求管理员确认并限制数量
-- **100 台规模设计** — 后端降采样 + SQL 聚合，非事后调优</td>
+- **百台级规模设计** — 后端降采样 + SQL 聚合（`perAgentPoints`/`clusterAvg`/`PROBES_MAX_POINTS`），非事后调优</td>
 </tr>
 </table>
 
@@ -117,7 +117,7 @@ sudo bash diting.sh --install-agent --server https://your-server:8008 --setup-to
 
 ```bash
 # 1) 钉住发布 tag（默认 master，跟随最新）
-sudo REPO_BRANCH=v1.2.0 bash diting.sh --install-server
+sudo REPO_BRANCH=v1.0.2 bash diting.sh --install-server
 
 # 2) 校验脚本自身（可在 Release notes 里核对）
 sudo SP_INSTALL_SHA256=<release-notes 里的 sha256> bash diting.sh --update-script
@@ -149,7 +149,7 @@ sudo SP_INSTALL_SHA256=<release-notes 里的 sha256> bash diting.sh --update-scr
              │  POST /api/report（单向；响应仅用于错误日志，从不执行）
              ▼
 ┌────────────────────────────────────────────────────────────┐
-│  谛听 Server（Node.js 26，仅绑 127.0.0.1:8081）             │
+│  谛听 Server（Node.js 26，监听 :8081，建议由反代暴露）       │
 │  ├─ REST API        /api/report · /api/agents · /api/admin  │
 │  ├─ SPA             / · /login · /admin · /node/:id         │
 │  ├─ 主题兼容层    /api/v1/* · /api/clients(WS) · /api/rpc2│
@@ -162,18 +162,18 @@ sudo SP_INSTALL_SHA256=<release-notes 里的 sha256> bash diting.sh --update-scr
 └────────────────────────────────────────────────────────────┘
              │
              ▼  Nginx + TLS 反代（对外 443，limit_req 限流）
-   浏览器面板 / Grafana / 第三方社区主题
+   浏览器面板 / Grafana / komari 社区主题
 ```
 
 **关键设计：**
-- Agent 仅出站 POST 到 `/api/report`，响应仅用于错误日志，**从不解析、从不执行**
-- 服务端绑定 `127.0.0.1:8081`，由 Nginx + TLS 反代对外暴露 443
+- Agent 仅出站 POST 到 `/api/report`，仅检查 HTTP 状态码（不读取响应体），**从不解析、从不执行**
+- 服务端监听 `:8081`（默认绑 `0.0.0.0`，LAN agent 可直连；设 `HOST=127.0.0.1` 则仅绑回环），生产环境由 Nginx + TLS 反代对外暴露 443，防火墙应限制 8081 仅内网可达
 - 数据库存储 Token 哈希（SHA-256），非明文
 - 登录态用签名 `HttpOnly + Secure + SameSite=Strict` Cookie
-- 第三方社区主题通过兼容层接入，**运行时重写 HTML 引用**，磁盘上的主题文件不做任何修改
+- komari 社区主题通过兼容层接入，**运行时重写 HTML 引用**，磁盘上的主题文件不做任何修改
 - 签名中继只转发「ed25519 验签通过 + 架构匹配」的产物，按具体 tag 缓存，`:os/:arch` 走白名单查表
 
-> **默认部署路径（A）**：服务端只绑 `127.0.0.1:8081`，不占用 443；HTTPS 由宝塔 / 1Panel / 已有 Nginx 绑定域名反代提供，证书由面板管理。⚠️ 反代必须透传 WebSocket 升级头：`/api/clients`、`/api/rpc2` 是实时通道，漏了 `proxy_set_header Upgrade $http_upgrade` / `Connection $connection_upgrade` 会让主题页显示「离线」、实时数值变 `N/A`，而直连 8081 完全正常。完整可粘贴配置与面板步骤见 [反向代理与 HTTPS](docs/src/content/docs/reverse-proxy.md)，通用模板见 `nginx/monitor.conf.example`。套 Cloudflare 橙云代理（CF 盾）的完整步骤见 [Cloudflare CDN 与 WAF](docs/src/content/docs/cloudflare.md)。
+> **默认部署路径（A）**：服务端监听 `:8081`，不占用 443；HTTPS 由宝塔 / 1Panel / 已有 Nginx 绑定域名反代提供，证书由面板管理。⚠️ 反代必须透传 WebSocket 升级头：`/api/clients`、`/api/rpc2` 是实时通道，漏了 `proxy_set_header Upgrade $http_upgrade` / `Connection $connection_upgrade` 会让主题页显示「离线」、实时数值变 `N/A`，而直连 8081 完全正常。完整可粘贴配置与面板步骤见 [反向代理与 HTTPS](docs/src/content/docs/reverse-proxy.md)，通用模板见 `nginx/monitor.conf.example`。套 Cloudflare 橙云代理（CF 盾）的完整步骤见 [Cloudflare CDN 与 WAF](docs/src/content/docs/cloudflare.md)。
 >
 > **可选路径（B）**：无面板、无域名的局域网机器可执行 `sudo bash diting.sh --bundled-proxy`，一键起自签 HTTPS（占用 443）。A 路径用户不要执行。
 
@@ -183,27 +183,34 @@ sudo SP_INSTALL_SHA256=<release-notes 里的 sha256> bash diting.sh --update-scr
 
 ```
 diting/
-├── diting.sh                # 一键部署/更新/卸载/数据库管理/备份/救援（whiptail TUI）
+├── diting.sh                # 一键部署/更新/卸载/数据库管理/备份/救援（文本交互菜单）
 ├── docker-compose.yml       # 快速启动（测试用）
 ├── server/                  # 服务端（Node.js 26 + Express 5 + SQLite）
-│   ├── server.js            # 入口 + 路由 + WebSocket + SPA/主题 HTML 重写 + prune 调度
+│   ├── server.js            # 入口 + 组装根（中间件/路由挂载/prune 调度）
 │   ├── src/
-│   │   ├── api.js           # REST API（客户端/设置/告警/计费/审计/备份/主题市场）
+│   │   ├── api.js           # REST API 装配根（路由拆至 routes/）
+│   │   ├── routes/          # 路由域：public / auth / nodes / admin-* 8 个模块
 │   │   ├── auth.js          # 鉴权 + Session + IP 白名单
-│   │   ├── db.js            # SQLite + 迁移 + 配置（含 heavy-db 门面）
+│   │   ├── db.js            # 存储门面（160 行，装配 12 个领域工厂）
+│   │   ├── db/              # 领域存储：config / identity / metrics / agents / traffic-state…
+│   │   ├── migrations/      # 版本化迁移（001-baseline ~ 006-ai-reports-usage）
 │   │   ├── online.js        # 在线判定唯一口径（复用告警阈值解析）
 │   │   ├── alerts.js        # 阈值/证书检查 + 采样窗口判定
-│   │   ├── notify.js        # 邮件 / Telegram / Webhook + 通知组路由（SSRF 防护）
+│   │   ├── notify.js        # 通知投递（邮件/TG/Webhook + 5 种预设/签名 + SSRF 防护）
 │   │   ├── traffic.js       # 月流量累计与月重置口径
 │   │   ├── rollup.js        # 明细 → 小时行折叠（水位线 metrics_rolled）
+│   │   ├── metrics-query.js # 应用层指标查询门面（load/probes/sparklines）
+│   │   ├── metrics-policy.js# 保留策略单源（detailDays）
 │   │   ├── metrics-merge.js # 小时行 + 明细行加权合并读
 │   │   ├── capacity.js      # 容量保险丝（行数/库字节双水位）
 │   │   ├── backups.js       # 备份列表 / 下载 / 恢复触发
 │   │   ├── theme.js         # 主题目录解析（安装目录 → 内置目录）
+│   │   ├── theme-runtime.js # 主题 HTML/CSP 渲染（nonce/路径重写/字面量替换）
 │   │   ├── theme-market.js  # 主题市场：catalog / ZIP 安全解压 / 安装 / 回滚
 │   │   ├── agent-relay.js   # 受控端签名中继（ed25519 验签后转发）
 │   │   ├── distribution.js  # 批量分发：生成分发包与只换二进制的脚本
 │   │   ├── agent-versions.js# 期望版本/sha 对照与状态判定
+│   │   ├── realtime.js      # WS/SSE 传输（限流/广播/JSON-RPC dispatcher）
 │   │   ├── compat.js        # 社区主题 REST 兼容层
 │   │   ├── compat-metrics.js# 社区主题 /api/records 适配
 │   │   ├── compat-rpc.js    # 社区主题 /api/rpc2 适配
@@ -215,7 +222,7 @@ diting/
 │   │   └── src/             # 公开页 / 管理页 / 组件 / composables / services
 │   ├── public/              # SPA 构建产物 + setup 向导 + 内置主题（只读）
 │   │   └── themes/          # 随发行版分发的皮肤；运行时安装的皮肤在 THEMES_DIR
-│   └── test/                # node:test 单测与集成用例（921 用例：安全/兼容/告警/中继/分发…）
+│   └── test/                # node:test 单测与集成用例（921 用例：安全/兼容/告警/中继/分发/架构守卫…）
 ├── agent-go/                # Go 受控端（Linux / Windows / Docker 共用一套代码）
 │   ├── main.go              # 主循环（自适应档位在 adaptive.go）
 │   ├── install.sh           # Linux 一键安装（优先服务端中继，失败回落 GitHub）
@@ -224,7 +231,7 @@ diting/
 │   ├── reporter/            # 上报 + 重试（不带压缩死选项）
 │   └── config/              # 环境变量解析
 ├── scripts/sign-agent-release.sh   # 发布产物 ed25519 签名
-├── docs/                    # 文档站（Astro，16 篇）
+├── docs/                    # 文档站（Astro，18 篇）
 └── nginx/monitor.conf.example   # TLS 反代 + 限流示例
 ```
 
@@ -239,6 +246,7 @@ diting/
 | 变量 | 必填 | 默认值 | 说明 |
 |---|---|---|---|
 | `PORT` | 否 | `8081` | HTTP 监听端口 |
+| `HOST` | 否 | `0.0.0.0` | 监听地址。默认所有网卡（LAN agent 可直连）；设 `127.0.0.1` 则仅绑回环（需由反代暴露） |
 | `DB_PATH` | 否 | `/data/monitor.db` | SQLite 路径 |
 | `ADMIN_TOKEN` | 否 | — | **已废弃，仅存量迁移用**：新装由浏览器 `/install` 安装向导创建管理员 Token，**库中只存 sha256 哈希**，明文只在完成页显示一次。存量部署保留此变量，启动时会把旧明文迁进库并打印「已废弃」告警；迁移后可删。重置用 `sudo bash diting.sh --reset-admin-token`（写库即时生效，无需重启） |
 | `SESSION_SECRET` | 推荐 | 随机 | Session Cookie 签名密钥（固定则重启不失效） |
@@ -339,7 +347,7 @@ v1.0 起管理端从旧的单页脚本全面重写为 **Vue3 + Vite + Tailwind v
 | `/` | 公开页：客户端卡片视图（玻璃拟态 / 明亮双主题）、分组、拖拽排序 |
 | `/node/:id` | 节点详情：指标图表 + 硬件/系统/存储/网络四张信息卡 |
 | `/login` | Admin Token + TOTP 两步验证 |
-| `/admin` | 后台：Dashboard / Agents / AgentDetail / Ai（日报）/ ApiTokens / AuditLog / Billing / AgentArtifacts（分发包）/ Sessions（登录会话）/ Settings / Template |
+| `/admin` | 后台：Dashboard / Agents / AgentDetail / Alerting（阈值/分组/探测/通知/渠道）/ Ai（日报）/ Site（基本/显示/公开/自定义/社交/Token/计费）/ ApiTokens / AuditLog / Billing / AgentArtifacts（分发包）/ Sessions（登录会话）/ Maintenance（保留/备份/恢复）/ Template |
 
 - **前端分层**：`services/{api,adminApi,publicApi}.ts` + `composables/` + `components/`，类型由 `types.ts` 统一提供
 - **实时**：WebSocket 推送离线/恢复/告警，公共页 10s 轮询（后台标签暂停、并发去重）
@@ -384,7 +392,7 @@ cd server/web && npm install && npm run build
 
 服务端定时汇总昨日全部客户端指标异常，自动产出日报投递到「设置」里配置的渠道（邮件 / Telegram）：
 
-- 接入层 `server/src/ai/provider.js`（多 Provider 抽象），摘要策略 `summarizer.js` 基于历史与阈值去重
+- 接入层 `server/src/ai/provider.js`（收窄为原始补全请求），解析 `analysis-parser.js`，渲染 `report-renderer.js`，摘要策略 `summarizer.js` 基于历史与阈值去重
 - 推理超时 3 分钟（适配推理型模型），手动重试成功后清除降级状态横幅
 - 磁盘「多久写满」基于 `AI_TREND_DAYS`（默认 7 天，范围 2–14）趋势估计，日报中给出区间与置信度；设为 `0` 可回退旧的「24 小时首末两点」算法
 - 风险等级有**本地规则锚点**（离线占比/超阈值节点数/临期数），模型只能在锚点上下浮动一级；长期离线节点有「沉默期」（默认 3 天）不再逐台打扰
@@ -416,7 +424,7 @@ cd server/web && npm install && npm run build
 **备份**（后台「设置 → 备份」）：
 
 - 宿主侧执行：`sudo bash diting.sh --backup`；`--backup-schedule install` 开每日自动备份（带保留轮转）
-- 应用内一致性快照：走 SQLite 在线备份 API，不需要停服
+- 应用内一致性快照：`VACUUM INTO`（sqlite3 CLI）或 `db.backup()`（better-sqlite3），不需要停服
 - 文件管理：列表 / 下载 / 删除 / 上传外部备份（只认 SQLite 或 gzip，文件名由服务端生成）/ 恢复
 - 恢复：后台点「恢复」只投递请求文件（`RESTORE_TRIGGER`），由宿主侧 `diting.sh --process-restore` 执行；恢复前自动留一份 `pre_restore_*`
 - 完整性徽标：通过 / 损坏 / 未知（未知 = 尚未抽查）
@@ -630,7 +638,7 @@ sudo bash diting.sh --process-restore     # 执行后台「恢复」投递的请
 ### 三大支柱（均经代码核实）
 
 **① 无指令通道（Agent → Server 单向）**
-- Agent 只 `POST` 到 `/api/report`，响应体仅用于错误日志（`e.read()`），**从不解析、从不执行**。Agent 不监听任何端口，没有 `subprocess`/`Popen`/`eval`/`exec`。
+- Agent 只 `POST` 到 `/api/report`，仅检查 HTTP 状态码（401/403 判鉴权失败、非 200 报错），**完全不读取响应体**。Agent 不监听任何端口，没有 `subprocess`/`Popen`/`eval`/`exec`。
 - Agent 运行期唯一访问的端点是 `POST /report`；`agentAuth` 只校验 Token 并存储指标，返回 `{ok:true}`。服务端另有 `GET /api/releases/agent/:os/:arch`（签名中继），但那是由**管理员执行的安装脚本**在装/升级时拉取一次，Agent 运行期从不访问；批量分发同理——服务端只生成分发包与脚本，执行由管理员在节点本地发起。代码库里没有任何面向 Agent 运行期的 WebSocket / SSE / 下行推送；仪表盘靠浏览器轮询刷新，与 Agent 无关。
 - 这是**刻意不实现**指令通道，而非「还没做」。双向 WebSocket 监控正好相反：更强，但信任边界已破。
 
@@ -694,11 +702,11 @@ Token 在数据库中以 **SHA-256 哈希**（`token_hash`）存储，从不明�
 
 ---
 
-## 与主流监控的信任边界对照（以 Nezha 为例）
+## 与指令通道型监控的信任边界对照
 
-许多监控（如 Nezha）以**被控机暴露公网 + 双向通信（WebSocket）+ 远程执行**的架构优先功能。更强，但信任边界已破：一旦服务端失陷，每台被控机都变成可被远程操控的节点。
+许多同类监控以**被控机暴露公网 + 双向通信（WebSocket）+ 远程执行**的架构优先功能。更强，但信任边界已破：一旦服务端失陷，每台被控机都变成可被远程操控的节点。
 
-| 维度 | DiTing（本项目） | 指令通道型监控（如 Nezha） |
+| 维度 | DiTing（本项目） | 指令通道型监控 |
 | --- | --- | --- |
 | 受控端入站 | 零入站（仅出站 HTTPS） | 通常暴露端口/面板到公网 |
 | 通信方向 | 单向（Agent→Server POST） | 双向（WebSocket，服务端可下推） |
@@ -775,7 +783,7 @@ Agent 从**自身主机**主动做 TCP / HTTP(S) 探测**写死在本地配置�
 
 ## 🔍 与其它探针的对比：为什么不做远端动态配置 / 自更新
 
-不少同类探针（含基于 Cloudflare Worker 的方案、以及 Nezha 等指令通道型监控）会让**服务端向受控端下发配置**，甚至支持**受控端自我更新**（从远端拉取安装脚本并以 root 执行）。这类能力本质是**指令通道**——也正是本项目刻意不做的地方。
+不少同类探针（含基于 Cloudflare Worker 的方案、以及指令通道型监控）会让**服务端向受控端下发配置**，甚至支持**受控端自我更新**（从远端拉取安装脚本并以 root 执行）。这类能力本质是**指令通道**——也正是本项目刻意不做的地方。
 
 ### 远端动态配置 / 自动更新长什么样
 - **热更新配置**：服务端在 HTTP 响应头返回 `X-Agent-Config-Md5`，响应体下发采集间隔、流量校正、探测目标等指令，Agent 校验后写盘并热加载，无需重启。

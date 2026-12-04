@@ -715,7 +715,8 @@ if (process.env.AI_KEY_FROM_ENV === '1') {
 }
 
 const PORT = Number(process.env.PORT || 8081);
-const server = app.listen(PORT, () => {
+const HOST = process.env.HOST || undefined; // 默认 0.0.0.0（所有网卡）；设 127.0.0.1 则仅绑回环
+const server = app.listen(PORT, HOST, () => {
   console.log(`[monitor] server listening on :${PORT}`);
   alerts.start();
   ai.start();

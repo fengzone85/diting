@@ -1,0 +1,42 @@
+/* diting docs — 自定义样式微调 */
+/* 基于 Starlight 默认主题，仅做阅读体验优化 */
+
+/* 中文行距优化 */
+:root {
+  --sl-line-height: 1.75;
+}
+
+/* 代码块：限宽 + 横向滚动 */
+.starlight-aside--note .sl-markdown-content > pre,
+.sl-markdown-content > pre {
+  max-height: 32rem;
+  overflow-y: auto;
+}
+
+/* 表格：紧凑 + 横向滚动 */
+.sl-markdown-content table {
+  font-size: 0.875rem;
+  display: block;
+  overflow-x: auto;
+}
+
+.sl-markdown-content th {
+  white-space: nowrap;
+}
+
+/* 标题锚点：更明显的 hover 反馈 */
+.sl-markdown-content h2 .sl-anchor,
+.sl-markdown-content h3 .sl-anchor {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.sl-markdown-content h2:hover .sl-anchor,
+.sl-markdown-content h3:hover .sl-anchor {
+  opacity: 1;
+}
+
+/* Hero 区域：加大 tagline 字号 */
+.hero .tagline {
+  font-size: 1.15rem;
+}

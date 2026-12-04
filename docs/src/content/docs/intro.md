@@ -25,13 +25,13 @@ DiTing 是一个纯状态监控方案，专注于「在线/负载/CPU/内存/硬
     TOTP 2FA、CSP、HTTPS 白名单、恒定时间比较、可选只读 Token（`READONLY_TOKEN`）、Prometheus `/metrics`。
   </Card>
   <Card title="📊 实用仪表盘" icon="seti:graph">
-    CPU/内存/磁盘/温度/Swap/网络质量/Ping 折线图，3 秒实时流量，Sparkline 趋势缩略。
+    CPU/内存/磁盘/温度/Swap/网络质量/Ping 折线图，3 秒实时流量，Sparkline 趋势缩略。兼容 komari 社区皮肤。
   </Card>
   <Card title="🐳 双形态部署" icon="seti:docker">
     Docker 容器化或原生 systemd 部署，同一套代码零改动，用户按需选择。
   </Card>
   <Card title="🔌 告警通知" icon="seti:bell">
-    QQ 邮箱 / Telegram 告警，离线检测、阈值触发、告警隔离与自动清理。
+    邮件 / Telegram / Webhook / 飞书 / 钉钉 / 企业微信 / Slack / Discord，离线检测、阈值触发、告警隔离与自动清理。
   </Card>
 </CardGrid>
 
@@ -50,7 +50,7 @@ DiTing 是一个纯状态监控方案，专注于「在线/负载/CPU/内存/硬
 
 ## 不适用于
 
-- 需要 Web 终端 / SSH 远程控制（可考虑哪吒 / Komari 等指令通道型监控）
+- 需要 Web 终端 / SSH 远程控制（可考虑指令通道型监控）
 - 需要 SSL 证书到期 / 网站拨测监控
 - 需要开箱即用的零运维 SaaS 监控
 

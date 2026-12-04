@@ -9,7 +9,7 @@ export default defineConfig({
   integrations: [
     starlight({
       title: '谛听 · DiTing',
-      description: '自托管 Docker 监控 · 受控端零入站 · 无指令通道',
+      description: '自托管 VPS 监控 · 受控端零入站 · 无指令通道',
       defaultLocale: 'root',
       locales: {
         root: { label: '简体中文', lang: 'zh-CN' },
@@ -23,6 +23,7 @@ export default defineConfig({
         { icon: 'github', label: 'GitHub', href: 'https://github.com/fengzone85/diting' },
       ],
       lastUpdated: true,
+      customCss: ['./src/styles/custom.css'],
       sidebar: [
         {
           label: '开始',
@@ -51,6 +52,13 @@ export default defineConfig({
             { label: 'Cloudflare CDN 与 WAF', slug: 'cloudflare' },
             { label: '静态资源与缓存', slug: 'static-assets' },
             { label: 'API 接口', slug: 'api' },
+          ],
+        },
+        {
+          label: '开发',
+          items: [
+            { label: '架构依赖图', slug: 'architecture' },
+            { label: '测试报告', slug: 'test-report' },
           ],
         },
         {
