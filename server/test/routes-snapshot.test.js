@@ -70,6 +70,9 @@ const EXPECTED = [
   'GET /hardware-options',
   'GET /overview',
   'GET /public/agents',
+  // 2026-12-05：磁盘耗尽预测专用（只回 disk_used / disk_total 两列 + 60 点降采样，
+  // 替代复用 /public/agents/sparklines?range=30d 的 15 列 650 点）。
+  'GET /public/agents/:id/disk-trend',
   'GET /public/agents/:id/online-history',
   'GET /public/agents/:id/probes',
   'GET /public/agents/sparklines',

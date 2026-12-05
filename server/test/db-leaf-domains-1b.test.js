@@ -50,8 +50,9 @@ after(() => {
   db.db.close();
 });
 
-test('门面导出仍为 182 个，通知内部清理方法不公开', () => {
-  assert.equal(Object.keys(db).length, 182);
+test('门面导出仍为 183 个，通知内部清理方法不公开', () => {
+  // 183 = 原 182 + getMetricsDiskTrendOne（2026-12-05 磁盘耗尽预测专用三列查询）
+  assert.equal(Object.keys(db).length, 183);
   assert.equal(Object.hasOwn(db, 'purgeAlertState'), false);
   assert.equal(Object.hasOwn(db, 'purgeAlertOverride'), false);
 });

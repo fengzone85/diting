@@ -191,6 +191,60 @@ test('迷你图单桶采样：首末明细不得互相覆盖，NULL 末点仍保
   assert.strictEqual(all[1].ts, now);
 });
 
+test('磁盘趋势（diskTrendOne）：只回两列，且首末点与 sparklines 口径逐位一致', () => {
+  // 2026-12-05：磁盘耗尽预测是首末两点线性外推，只需 disk_used / disk_total。
+  // 关键不变量：与 getMetricsSparklinesOne 的首末点必须**完全相同** ——
+  // 外推斜率 = (末-首)/跨度，任一端失真都会改变 ETA 天数。
+  const id = db.createAgent({ name: 'disk-trend-one' }).id;
+  const h0 = rollup.hourStart(Date.now() - 3 * H);
+  // 折叠段（小时行）：两行 disk_used 100/200 → avg=150
+  metric(id, h0 + 5 * MIN, { disk_used: 100, disk_total: 1000 });
+  metric(id, h0 + 10 * MIN, { disk_used: 200, disk_total: 1000 });
+  rollup.foldHour(h0);
+  // 明细段：300 / 400
+  metric(id, h0 + H + 5 * MIN, { disk_used: 300, disk_total: 1000 });
+  metric(id, h0 + H + 10 * MIN, { disk_used: 400, disk_total: 1000 });
+
+  const spark = db.getMetricsSparklinesOne(id, h0, 3000, null);
+  const trend = db.getMetricsDiskTrendOne(id, h0, 60, null);
+
+  // 只输出约定的三列（外加单节点回填的 agent_id），不得夹带其余指标
+  const keys = Object.keys(trend[0]).sort();
+  assert.deepStrictEqual(keys, ['agent_id', 'disk_total', 'disk_used', 'ts'],
+    `diskTrendOne 不得夹带多余列，实际: ${keys}`);
+
+  assert.strictEqual(trend[0].disk_used, spark[0].disk_used, '首点必须与 sparklines 一致');
+  assert.strictEqual(trend[trend.length - 1].disk_used, spark[spark.length - 1].disk_used, '末点必须与 sparklines 一致');
+  assert.strictEqual(trend[trend.length - 1].disk_total, spark[spark.length - 1].disk_total);
+  // 末点必须是明细真值 400（applyEdges 覆盖桶均值），不是桶平均
+  assert.strictEqual(trend[trend.length - 1].disk_used, 400);
+});
+
+test('磁盘趋势：降采样后首末点不变（外推只依赖这两点）', () => {
+  const id = db.createAgent({ name: 'disk-trend-sampled' }).id;
+  const now = Date.now();
+  const day = 24 * H;
+  // 30 天，每天 2 个点，disk_used 线性增长（共 61 点）
+  for (let d = 30; d >= 0; d--) {
+    for (const offset of [0, 12 * H]) {
+      const ts = now - d * day + offset;
+      if (ts > now) continue;
+      metric(id, ts, { disk_used: 1e9 + (30 - d) * 1e7, disk_total: 5e10 });
+    }
+  }
+  const since = now - 30 * day;
+  const full = db.getMetricsDiskTrendOne(id, since, 3000, null);
+  // 61 点在 maxPoints=60 下不触发降采样（spanBucket 桶宽取整），用 30 确保真的降采样
+  const sampled = db.getMetricsDiskTrendOne(id, since, 30, null);
+
+  assert.ok(sampled.length < full.length, `降采样必须真的减少点数：${sampled.length} vs ${full.length}`);
+  // 首末点必须保持精确（外推斜率 = (末-首)/跨度，任一端失真都会改变 ETA）
+  assert.strictEqual(sampled[0].disk_used, full[0].disk_used, '降采样不得改变首点');
+  assert.strictEqual(sampled[sampled.length - 1].disk_used, full[full.length - 1].disk_used, '降采样不得改变末点');
+  assert.strictEqual(sampled[0].ts, full[0].ts, '首点 ts 必须一致（决定外推跨度）');
+  assert.strictEqual(sampled[sampled.length - 1].ts, full[full.length - 1].ts, '末点 ts 必须一致');
+});
+
 test('S2.4 prune：水位线落后时不删未折叠明细；正常时明细保留 DETAIL_DAYS', () => {
   const now = Date.now();
   const id = db.createAgent({ name: 'merge-prune' }).id;

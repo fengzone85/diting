@@ -546,6 +546,40 @@ body {
   opacity: 1;
 }
 
+/* 在线率卡的悬浮浮层（2026-12-05）：日柱图与停机时段轴共用。
+   与 .probe-tip 同样的两个约束：
+   ① 用显式选择器而非 Tailwind v4 命名组变体（:is(:where(.group/x):hover *) 在嵌套
+      glass 容器内实测不匹配）；
+   ② 配色必须内联写死 —— main.css 的 `[data-theme="light"] [class*="text-white"]`
+      会把 text-white 强制改成 --text-primary（亮色下为深色 #0f1b24），而 bg-black/80
+      无对应覆盖规则、深底保留 ⇒ 深底深字，对比度实测仅 1.2，文字完全不可读。
+      故模板里不用 text-white / bg-black 类，改用 style 内联固定深底配方。 */
+.outage-tip {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.outage-host:hover .outage-tip,
+.outage-host:focus .outage-tip,
+.outage-host:focus-within .outage-tip {
+  opacity: 1;
+}
+/* 键盘聚焦时给出可见焦点环（时段块是 div，需显式 outline） */
+.outage-host:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* 在线率日柱图配色（2026-12-05）：必须用语义 class，不能用 Tailwind 的
+   bg-emerald-400/80 —— 后者会被 `[data-theme="light"] [class*="bg-emerald-400"]`
+   强制覆盖成 `rgb(16 185 129 / 0.14)`（实测），比暗色的 0.8 淡约 5.7 倍，
+   亮色模式下柱子几乎看不见。这里统一 80% 不透明度，亮暗观感一致。
+   与 .bar-fill（NodeCard 进度条，靠 .text-rose-400 类名选择器）无关，勿混用。 */
+.bar-day-ok { background-color: color-mix(in srgb, var(--success) 80%, transparent); }
+.bar-day-warn { background-color: color-mix(in srgb, var(--warning) 80%, transparent); }
+.bar-day-bad { background-color: color-mix(in srgb, var(--danger) 80%, transparent); }
+/* 无数据（pct=null）：中性灰，两套主题都需可见 */
+.bar-day-none { background-color: color-mix(in srgb, var(--text-muted) 40%, transparent); }
+
 /* 统一小卡片：node 页顶部指标条、两组时间范围切换、首页分组标签共用。
    尺寸/排布由模板里的 Tailwind utilities 提供（自定义裸规则会被构建链丢弃，
    实测产物中只剩下方带 !important 的声明），这里只处理交互态。 */

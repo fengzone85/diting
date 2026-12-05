@@ -235,6 +235,41 @@ router.get('/public/agents/:id/online-history', (req, res) => {
   res.json(db.onlineHistory(a.id, days));
 });
 
+// 公开单节点磁盘趋势（2026-12-05）：详情页「磁盘耗尽预测」专用。
+// 该预测是首末两点线性外推（NodeDetailView.vue diskPredict），只需要 disk_used /
+// disk_total 两列；此前复用 /public/agents/sparklines?range=30d 会带回 15 列 650 点
+// （251KB），其中 12 列对预测无用。这里只取 3 列并按 max_points 降采样。
+// 默认 60 点足够线性外推（首末点由 applyEdges 用明细行覆盖，精度与 sparklines 一致）。
+// 不做缓存：单节点有界查询，与 online-history 同口径。
+const DISK_TREND_DEFAULT_POINTS = 60;
+const DISK_TREND_MAX_POINTS = 300;
+router.get('/public/agents/:id/disk-trend', (req, res) => {
+  const ui = db.getUiSettings();
+  if (ui.public_enabled === false) return publicDisabled(res);
+  const a = db.getAgent(req.params.id);
+  if (!a) return res.status(404).json({ error: 'agent not found' });
+  const days = Math.min(30, Math.max(1, Math.floor(Number(req.query.days) || 30)));
+  const mp = clampInt(req.query.max_points, 2, DISK_TREND_MAX_POINTS) || DISK_TREND_DEFAULT_POINTS;
+  const since = Date.now() - days * 86400000;
+  const rows = db.getMetricsDiskTrendOne(a.id, since, mp, null);
+  res.json({
+    agent_id: a.id,
+    since,
+    days,
+    // 仅供前端识别「数据不足以外推」（<2 点时预测显示「增长平稳」而非报错）
+    points: rows.length,
+    // 归一为 undefined（JSON 省略）而非 null：与前端 SparklinePoint 的
+    // `disk_used?: number` 对齐 —— weightedRows 的加权平均带 NULLIF 兜底，
+    // 整桶无样本时会给出 null，直接透传会与该类型不符（sparklines 端点也有同样
+    // 宽松之处，但那里前端只读不校验；这里显式归一避免类型漂移）。
+    rows: rows.map((r) => ({
+      ts: r.ts,
+      ...(r.disk_used == null ? {} : { disk_used: r.disk_used }),
+      ...(r.disk_total == null ? {} : { disk_total: r.disk_total }),
+    })),
+  });
+});
+
 // 公开单节点探针延迟历史（脱敏）：详情页 ping 值延迟分析图表用。
 // 从 metrics.probes 历史读取，按探测点 label 归并，返回每个探测点的延迟时间序列。
 // 受 ui.public_enabled 控制；range 支持 1h/4h/6h/12h/24h/7d/30d，或自定义 start/end（≤30 天）。

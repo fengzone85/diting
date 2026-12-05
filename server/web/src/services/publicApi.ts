@@ -43,6 +43,16 @@ export const publicApi = {
   // F7：在线率卡（daily 热力条 + 最近停机）、节点卡 30 天在线率
   onlineHistory: (id: string, days = 30) =>
     api.get<OnlineHistory>(`/api/public/agents/${encodeURIComponent(id)}/online-history?days=${days}`),
+  // 磁盘耗尽预测专用（2026-12-05）：只回 disk_used / disk_total 两列 + 60 点降采样。
+  // 预测是首末两点线性外推，不需要 sparklines 的其余 13 列；走这个端点把 30d 窗口的
+  // 传输量从 ~307KB 降到 ~5.7KB，且首末点由服务端 applyEdges 用明细行覆盖，ETA 不变。
+  diskTrend: (id: string, days = 30, maxPoints?: number) => {
+    const params = new URLSearchParams({ days: String(days) });
+    if (maxPoints) params.set('max_points', String(maxPoints));
+    return api.get<{ agent_id: string; since: number; days: number; points: number; rows: { ts: number; disk_used?: number; disk_total?: number }[] }>(
+      `/api/public/agents/${encodeURIComponent(id)}/disk-trend?${params.toString()}`,
+    );
+  },
   meta: () => api.get<PublicMeta>('/api/public/meta'),
   // 版本/构建时间/commit hash：页脚公开展示（2026-10-21 用户指定放开匿名完整版本）
   version: () => api.get<{

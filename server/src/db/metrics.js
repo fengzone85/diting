@@ -77,6 +77,10 @@ module.exports = function createMetricsStore(db, { getConfig, setConfig }) {
   const metricsDiskTrendAll = (sinceTs, bucketMs) => stmts.metricsDiskTrendAll(sinceTs, bucketMs);
   const getMetricsSparklinesOne = (agentId, sinceTs, maxPoints, untilTs) =>
     merge.sparklinesOne(db, agentId, sinceTs, maxPoints, untilTs);
+  // 磁盘耗尽预测专用：只取 disk_used / disk_total 三列（2026-12-05，见 metrics-merge.diskTrendOne）。
+  // 与 getMetricsSparklinesOne 同为单节点有界查询，走主线程同步路径（不经 worker）。
+  const getMetricsDiskTrendOne = (agentId, sinceTs, maxPoints, untilTs) =>
+    merge.diskTrendOne(db, agentId, sinceTs, maxPoints, untilTs);
   const getMetricsProbesOne = (agentId, sinceTs, maxPoints, untilTs) =>
     merge.probesOne(db, agentId, sinceTs, maxPoints, untilTs);
   const metricsProbesAll = (sinceTs, maxPoints) => heavyQueries.probesAll(db, sinceTs, maxPoints);
@@ -154,6 +158,7 @@ module.exports = function createMetricsStore(db, { getConfig, setConfig }) {
   return {
     getRecentMetrics, metricsSparklinesAllSampled, metricsClusterAvg, metricsDiskTrendAll,
     getMetricsSparklinesOne, getMetricsProbesOne, metricsProbesAll, getMetricsSparklines,
+    getMetricsDiskTrendOne,
     insertMetric, getLatestMetric, getLatestMetricsMap, countActiveAgents, getMetricsSampled,
     getMetricsLoadOne, getMetricsLoadAll, countMetricsRows,
     getMetricsWatermark, setMetricsWatermark, observedIntervalSec,

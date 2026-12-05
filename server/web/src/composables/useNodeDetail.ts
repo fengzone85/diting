@@ -128,14 +128,17 @@ export function useNodeDetail({ agentId, agent }: NodeDetailOptions) {
       // 性能优化 1.7：独立请求并行加载（Promise.all），
       // 总耗时 = 最慢一个（而非累加）。
       // probes 走 loadProbes 保留 probesSeq 竞态保护。
-      const [sl, sl30, , oh] = await Promise.all([
+      // 磁盘趋势走专用端点（2026-12-05）：只回 disk_used / disk_total 两列 + 60 点，
+      // 30d 传输量 ~307KB → ~5.7KB；首末点服务端已用明细行覆盖，ETA 与旧口径逐位一致。
+      // 失败不阻断整页（预测退化为「增长平稳」，与点数不足时的既有表现一致）。
+      const [sl, dt, , oh] = await Promise.all([
         publicApi.sparklines(id, chartRange.value === 'realtime' ? '1h' : chartRange.value),
-        publicApi.sparklines(id, '30d'),
+        publicApi.diskTrend(id, 30).catch(() => null),
         loadProbes(currentRange.value),
         publicApi.onlineHistory(id, 30).catch(() => null),
       ]);
       if (!alive || id !== agentId.value) return;
-      sparkRows30d.value = sl30?.[id] || [];
+      sparkRows30d.value = dt?.rows || [];
       online.value = oh;
       // realtime 档的六图读 rtRows（见下方 sparkline computed），必须在这里显式填充并起轮询。
       // 性能优化 1.7 把原来的 `await loadSpark(chartRange.value)` 换成 Promise.all 后，

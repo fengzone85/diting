@@ -295,6 +295,24 @@ const diskTrendAll = (db, since, bucketMs) => {
   });
 };
 
+// 磁盘耗尽预测专用：单节点 30d 的 disk_used / disk_total 三列序列（2026-12-05）。
+// 背景：预测是「首末两点线性外推」（NodeDetailView.vue diskPredict），只需要
+// disk_used 的**精确首末值**与跨度，完整 sparklines 的 15 列里其余 12 列对它无用。
+// 原实现复用 /public/agents/sparklines?range=30d（251KB / 650 点），本函数只取 3 列
+// 并按 maxPoints 降采样（默认 60 点足够线性外推），传输量降到 ~3KB。
+// 必须走 weightedRows + applyEdges：与 sparklinesOne 同一条 SQL / 同一读事务，
+// 且首末点由 applyEdges 用明细行覆盖 —— 桶加权平均会让首末值失真，直接改变外推斜率。
+const DISK_TREND_SPEC = [
+  avg('disk_used', 'disk_used_avg', 'disk_used'),
+  avg('disk_total', 'disk_total_avg', 'disk_total'),
+];
+
+const diskTrendOne = (db, agentId, since, maxPoints, until) => {
+  const bucket = spanBucket(since, until, maxPoints);
+  const rows = weightedRows(db, DISK_TREND_SPEC, { agentId, since, until, bucket, groupAgent: false });
+  return applyEdges(rows, db, DISK_TREND_SPEC, { agentId, since, until, bucket });
+};
+
 // 月流量交叉校验：按小时桶加权平均速率，调用方再积分
 const trafficEstimate = (db, agentId, since) => {
   const bucket = HOUR;
@@ -465,6 +483,7 @@ module.exports = {
   rangeSampled,
   clusterAvg,
   diskTrendAll,
+  diskTrendOne,
   trafficEstimate,
   probesOne,
   probesAll,
