@@ -135,9 +135,21 @@ export function useNodeDetail({ agentId, agent }: NodeDetailOptions) {
         publicApi.onlineHistory(id, 30).catch(() => null),
       ]);
       if (!alive || id !== agentId.value) return;
-      sparkRows.value = sl?.[id] || [];
       sparkRows30d.value = sl30?.[id] || [];
       online.value = oh;
+      // realtime 档的六图读 rtRows（见下方 sparkline computed），必须在这里显式填充并起轮询。
+      // 性能优化 1.7 把原来的 `await loadSpark(chartRange.value)` 换成 Promise.all 后，
+      // loadSpark 不再被调用 —— 而 loadSpark 正是 realtime 档转调 startRealtime() 的唯一入口，
+      // 于是首次进入详情页 rtRows 恒为空：六张图只剩坐标轴、没有数据线（切到 4h/1d/… 才正常）。
+      // 这里复用 Promise.all 已取回的 1h 数据垫底，不再额外发一次请求。
+      if (chartRange.value === 'realtime') {
+        stopRealtime();
+        rtRows.value = (sl?.[id] || []).slice(-40);
+        appendRealtime();
+        rtTimer = setInterval(appendRealtime, 10000);
+      } else {
+        sparkRows.value = sl?.[id] || [];
+      }
     } catch (e) {
       if (!alive || id !== agentId.value) return;
       error.value = (e as Error).message || t('common.error');
