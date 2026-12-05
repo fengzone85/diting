@@ -606,6 +606,21 @@ body {
   }
 }
 
+/* 顶部卡数值区悬浮气泡（2026-12-06，见 components/ui/DataTooltip.vue）。
+   与 .outage-tip 同样的两个约束：
+   ① 用显式选择器而非 Tailwind v4 命名组变体（:is(:where(.group/x):hover *)
+      在嵌套 glass 容器内实测不匹配）；
+   ② 配色由组件内联写死（main.css 的亮色 text-white 覆盖会让深底深字，
+      实测对比度仅 1.2）—— 这里只管显隐，不碰颜色。 */
+.data-tip {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.data-tip-host:hover .data-tip,
+.data-tip-host:focus-within .data-tip {
+  opacity: 1;
+}
+
 /* 统一小卡片：node 页顶部指标条、两组时间范围切换、首页分组标签共用。
    尺寸/排布由模板里的 Tailwind utilities 提供（自定义裸规则会被构建链丢弃，
    实测产物中只剩下方带 !important 的声明），这里只处理交互态。 */

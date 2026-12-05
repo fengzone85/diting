@@ -11,6 +11,7 @@ import EmptyState from '../components/ui/EmptyState.vue';
 import ErrorMessage from '../components/ui/ErrorMessage.vue';
 import { useApp, cardSchemeKeys, customTag } from '../composables/useApp';
 import { useDisplayCurrency } from '../composables/useDisplayCurrency';
+import { CURRENCY_OPTIONS } from '../utils/billing';
 import { useI18n } from '../composables/useI18n';
 import type { Agent } from '../services/types';
 import { aggregateNetworkRates } from '../utils/trafficRates';
@@ -149,6 +150,8 @@ const overviewCards = computed(() => {
     // 数值大的一行加粗：下行速率更大时副行加粗
     boldSub: (totalRxRate ?? 0) > (totalTxRate ?? 0),
     variant: 'default' as const,
+    tooltip: tipList(ags.filter((a) => a.net_tx_rate != null || a.net_rx_rate != null)
+      .map((a) => `${a.name}  ↑${rateText(a.net_tx_rate ?? null)} ↓${rateText(a.net_rx_rate ?? null)}`)),
   };
   // 流量配额（finance 方案）：各节点月配额汇总 vs 本月已用流量（下行+上行）
   const totalQuotaGb = sum((a) => a.monthly_quota_gb || 0);
@@ -172,17 +175,17 @@ const overviewCards = computed(() => {
   // 平均系统负载（ops 方案）：仅统计有 load1 上报的节点
   const loadValues = ags.map((a) => a.load1).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
   const avgLoad = loadValues.length ? loadValues.reduce((s, v) => s + v, 0) / loadValues.length : null;
-  const map: Record<string, { label: string; value: string; sub?: string; compact?: boolean; subBig?: boolean; spread?: boolean; boldSub?: boolean; variant: 'default' | 'success' | 'danger' | 'warning'; icon?: Component }> = {
-    online: { label: t('public.online'), value: String(o?.online ?? '-'), variant: 'success', icon: markRaw(Wifi) },
-    offline: { label: t('public.offline'), value: String(o?.offline ?? '-'), variant: 'danger', icon: markRaw(Wifi) },
-    warn: { label: t('public.highLoad'), value: String(highLoad), variant: 'warning', icon: markRaw(SpeedOne) },
+  const map: Record<string, { label: string; value: string; sub?: string; compact?: boolean; subBig?: boolean; spread?: boolean; boldSub?: boolean; variant: 'default' | 'success' | 'danger' | 'warning'; icon?: Component; tooltip?: string }> = {
+    online: { label: t('public.online'), value: String(o?.online ?? '-'), variant: 'success', icon: markRaw(Wifi), tooltip: tipNames(ags.filter((a) => a.online)) },
+    offline: { label: t('public.offline'), value: String(o?.offline ?? '-'), variant: 'danger', icon: markRaw(Wifi), tooltip: tipNames(ags.filter((a) => !a.online)) },
+    warn: { label: t('public.highLoad'), value: String(highLoad), variant: 'warning', icon: markRaw(SpeedOne), tooltip: tipTop(ags, (a) => { const c = a.cpu_percent ?? a.cpu; return c != null && c >= 80 ? `${c.toFixed(0)}%` : null; }) },
     total: { label: t('public.totalAgents'), value: String(o?.total ?? '-'), variant: 'default', icon: markRaw(Server) },
-    cpu: { label: t('public.avgCpu'), value: o?.cpu_avg != null ? `${o.cpu_avg.toFixed(1)}%` : '-', variant: 'warning', icon: markRaw(Cpu) },
-    mem: { label: t('public.avgMem'), value: o?.mem_avg != null ? `${o.mem_avg.toFixed(1)}%` : '-', variant: 'default', icon: markRaw(Memory) },
+    cpu: { label: t('public.avgCpu'), value: o?.cpu_avg != null ? `${o.cpu_avg.toFixed(1)}%` : '-', variant: 'warning', icon: markRaw(Cpu), tooltip: tipTop(ags, (a) => { const c = a.cpu_percent ?? a.cpu; return c != null ? `${c.toFixed(1)}%` : null; }) },
+    mem: { label: t('public.avgMem'), value: o?.mem_avg != null ? `${o.mem_avg.toFixed(1)}%` : '-', variant: 'default', icon: markRaw(Memory), tooltip: tipTop(ags, (a) => a.mem_pct != null ? `${a.mem_pct.toFixed(1)}%` : null) },
     // 「系统负载」≠「高负载节点数」：原先与 warn 共用 highLoad 计数和同一个
     // i18n 文案，导致 ops 方案里出现两张一模一样的「高负载」卡。
     // 这里改为各节点 load1 的均值。
-    load: { label: t('public.avgLoad'), value: avgLoad != null ? avgLoad.toFixed(2) : '-', variant: 'default', icon: markRaw(DashboardOne) },
+    load: { label: t('public.avgLoad'), value: avgLoad != null ? avgLoad.toFixed(2) : '-', variant: 'default', icon: markRaw(DashboardOne), tooltip: tipTop(ags, (a) => a.load1 != null ? a.load1.toFixed(2) : null) },
     disk: { label: t('public.diskUsage'), value: '-', variant: 'default', icon: markRaw(HardDisk) },
     net: { label: t('public.netRate'), ...liveTraffic },
     swap: { label: t('public.swap'), value: '-', variant: 'default', icon: markRaw(Memory) },
@@ -195,6 +198,7 @@ const overviewCards = computed(() => {
       value: `${o?.online ?? '-'} / ${o?.total ?? '-'}`,
       variant: 'success',
       icon: markRaw(Server),
+      tooltip: tipNames(ags.filter((a) => !a.online)) || tipNames(ags.filter((a) => a.online)),
     },
     // 流量概览（2026-10-21 用户指定）：原「TFC」卡改为双排显示本月上行/下行
     // spread：上行贴标题、下行贴卡底，两行在卡内上下分布
@@ -207,19 +211,24 @@ const overviewCards = computed(() => {
       // 数值大的一行加粗：下行累计更大时副行加粗
       boldSub: totalRx > totalTx,
       variant: 'default',
+      tooltip: tipTop(ags, (a) => {
+        const up = a.net_tx_month || 0, down = a.net_rx_month || 0;
+        return up + down > 0 ? `↑${fmtBytes(up)} ↓${fmtBytes(down)}` : null;
+      }),
     },
-    traffic_total: { label: t('public.trafficTotal'), value: fmtBytes(totalRx + totalTx), variant: 'default', icon: markRaw(TransferData) },
-    rx_month: { label: t('public.rxMonth'), value: fmtBytes(totalRx), variant: 'default', icon: markRaw(TransferData) },
-    tx_month: { label: t('public.txMonth'), value: fmtBytes(totalTx), variant: 'default', icon: markRaw(TransferData) },
-    price: { label: t('public.monthlyCost'), value: monthlyCostText, variant: 'default', icon: markRaw(Wallet) },
+    traffic_total: { label: t('public.trafficTotal'), value: fmtBytes(totalRx + totalTx), variant: 'default', icon: markRaw(TransferData), tooltip: tipTop(ags, (a) => { const v = (a.net_rx_month || 0) + (a.net_tx_month || 0); return v > 0 ? fmtBytes(v) : null; }) },
+    rx_month: { label: t('public.rxMonth'), value: fmtBytes(totalRx), variant: 'default', icon: markRaw(TransferData), tooltip: tipTop(ags, (a) => (a.net_rx_month || 0) > 0 ? fmtBytes(a.net_rx_month!) : null) },
+    tx_month: { label: t('public.txMonth'), value: fmtBytes(totalTx), variant: 'default', icon: markRaw(TransferData), tooltip: tipTop(ags, (a) => (a.net_tx_month || 0) > 0 ? fmtBytes(a.net_tx_month!) : null) },
+    price: { label: t('public.monthlyCost'), value: monthlyCostText, variant: 'default', icon: markRaw(Wallet), tooltip: billingTitle('monthly_cost') || tipTop(priced, (a) => typeof a.price === 'number' && a.price > 0 ? `${a.currency || '¥'}${a.price.toFixed(2)}` : null) },
     remaining: {
       label: t('public.remainingValue'),
       value: remainingText,
       sub: `${t('public.totalValue')} ${assetTotalText}`,
       variant: 'success',
       icon: markRaw(Wallet),
+      tooltip: billingTitle('remaining_value'),
     },
-    expire: { label: t('public.expiring'), value: String(expiring), variant: 'warning', icon: markRaw(Time) },
+    expire: { label: t('public.expiring'), value: String(expiring), variant: 'warning', icon: markRaw(Time), tooltip: tipTop(ags, (a) => { const d = daysLeft(a.expire_at); return d != null && d <= 30 ? t('public.tipDays', { n: d }) : null; }) },
     // 流量配额（2026-10-21）：原为写死 '-'。有配额时主值显示使用率、
     // 副行显示「已用 / 配额」；未配置配额（全为 0）时显示已用量 + ∞。
     quota: totalQuotaGb > 0
@@ -229,14 +238,15 @@ const overviewCards = computed(() => {
           sub: `${usedText} / ${fmtBytes(quotaBytes)}`,
           variant: quotaPct >= 90 ? 'danger' : quotaPct >= 75 ? 'warning' : 'default',
           icon: markRaw(TransferData),
+          tooltip: tipTop(ags, (a) => { const q = (a.monthly_quota_gb || 0) * 1024 ** 3; if (!(q > 0)) return null; const u = (a.net_rx_month || 0) + (a.net_tx_month || 0); return `${fmtBytes(u)} / ${fmtBytes(q)}`; }),
         }
-      : { label: t('public.quota'), value: usedText, sub: `/ ∞`, variant: 'default', icon: markRaw(TransferData) },
+      : { label: t('public.quota'), value: usedText, sub: `/ ∞`, variant: 'default', icon: markRaw(TransferData), tooltip: tipTop(ags, (a) => { const u = (a.net_rx_month || 0) + (a.net_tx_month || 0); return u > 0 ? fmtBytes(u) : null; }) },
     // 以下三张是**系统全局维度**统计（有几个分组 / 国家 / 厂商），刻意不跟随分组：
     // 跟随的话切到任一分组都会恒显示 1，语义从「系统有几个分组」变成「当前分组有几个子组」，
     // 而系统没有子组概念。故继续读 state.agents / groupedAgents。
-    groups: { label: t('public.groups'), value: String(Object.keys(groupedAgents.value).length), variant: 'default', icon: markRaw(Server) },
-    country: { label: t('public.countries'), value: String(new Set(state.agents.map((a) => a.country_code).filter(Boolean)).size), variant: 'default', icon: markRaw(Server) },
-    merchant: { label: t('public.merchants'), value: String(new Set(state.agents.map((a) => a.merchant).filter(Boolean)).size), variant: 'default', icon: markRaw(Server) },
+    groups: { label: t('public.groups'), value: String(Object.keys(groupedAgents.value).length), variant: 'default', icon: markRaw(Server), tooltip: tipList(Object.entries(groupedAgents.value).map(([k, v]) => `${k}  ${v.length}`)) },
+    country: { label: t('public.countries'), value: String(new Set(state.agents.map((a) => a.country_code).filter(Boolean)).size), variant: 'default', icon: markRaw(Server), tooltip: tipList([...new Set(state.agents.map((a) => a.country_code).filter(Boolean))] as string[]) },
+    merchant: { label: t('public.merchants'), value: String(new Set(state.agents.map((a) => a.merchant).filter(Boolean)).size), variant: 'default', icon: markRaw(Server), tooltip: tipList([...new Set(state.agents.map((a) => a.merchant).filter(Boolean))] as string[]) },
     gpu: { label: t('public.gpu'), value: '-', variant: 'default', icon: markRaw(Cpu) },
   };
   const keys = cardSchemeKeys();
@@ -249,6 +259,35 @@ const overviewCards = computed(() => {
 function avgOf(list: Agent[], pick: (a: Agent) => number | null | undefined): number | null {
   const vals = list.map(pick).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
   return vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
+}
+
+// 顶部卡数值区悬浮明细（2026-12-06，对齐上游 GeneralMetricCard.tooltip）。
+// 数据源统一为 scopedAgents（当前分组内节点），与卡片数值同源 —— 否则切了分组
+// 数值变了而明细还是全量，用户会看到自相矛盾的两份数据。
+// 最多列 8 条，超出用「等 N 台」收尾（上游 tooltip 是多行明细，不是全量列表）。
+const TIP_MAX = 8;
+function tipList(rows: string[]): string | undefined {
+  if (!rows.length) return undefined;
+  if (rows.length <= TIP_MAX) return rows.join('\n');
+  return [...rows.slice(0, TIP_MAX), t('public.tipMore', { n: rows.length - TIP_MAX })].join('\n');
+}
+/** 按数值降序取前 N 条「名称 值」明细；pick 返回 null 的节点跳过。 */
+function tipTop(list: Agent[], pick: (a: Agent) => string | null): string | undefined {
+  const rows = list
+    .map((a) => { const v = pick(a); return v == null ? null : { name: a.name, v }; })
+    .filter((x): x is { name: string; v: string } => x != null)
+    .sort((x, y) => (parseFloat(y.v) || 0) - (parseFloat(x.v) || 0))
+    .map((x) => `${x.name}  ${x.v}`);
+  return tipList(rows);
+}
+function tipNames(list: Agent[]): string | undefined {
+  return tipList(list.map((a) => a.name));
+}
+/** 距到期天数（向上取整，负数表示已过期）；无 expire_at 返回 null。 */
+function daysLeft(ts?: string | number | null): number | null {
+  if (!ts) return null;
+  const ms = new Date(ts).getTime();
+  return Number.isFinite(ms) ? Math.ceil((ms - Date.now()) / 864e5) : null;
 }
 
 function fmtBytes(n: number): string {
@@ -312,6 +351,15 @@ const {
 // 但**汇率本身与节点无关**，故复用服务端的 by_currency[code].rate，只重算分组内的原币聚合。
 // 缺 rate 的币种不并入总额（沿用服务端口径），只出现在 missing 里。
 type BillingField = 'total_value' | 'remaining_value' | 'monthly_cost';
+// 存量数据的 currency 存的是**符号**（'$' / '¥'），而服务端 by_currency 的键是 **ISO 码**
+// （'USD' / 'CNY'）。直接拿符号去查 by_currency 会查不到 → rate 为 null → 误判「未折算」。
+// 这里按 CURRENCY_OPTIONS 反查；符号本身已是 ISO 码时原样返回。
+// 与 server/src/billing.js 的 LEGACY_SYMBOLS 同口径：只收无歧义符号（'$'→USD、'¥'→CNY），
+// 歧义符号（如只写 '¥' 想表示 JPY）请显式写 ISO。
+const SYMBOL_TO_ISO = new Map<string, string>(CURRENCY_OPTIONS.map((c) => [c.symbol, c.code]));
+function toIsoCode(currency: string): string {
+  return SYMBOL_TO_ISO.get(currency) || currency;
+}
 function agentAmount(a: Agent, field: BillingField): number {
   if (field === 'total_value') return typeof a.price === 'number' && a.price > 0 ? a.price : 0;
   if (field === 'remaining_value') return a.remaining_value && a.remaining_value > 0 ? a.remaining_value : 0;
@@ -323,7 +371,7 @@ const scopedBilling = computed(() => {
   // 分组内按币种聚合原币金额
   const originals = new Map<string, number>();
   for (const a of scopedAgents.value) {
-    const code = a.currency || '¥';
+    const code = toIsoCode(a.currency || '¥');
     for (const field of ['total_value', 'remaining_value', 'monthly_cost'] as BillingField[]) {
       const v = agentAmount(a, field);
       if (!(v > 0)) continue;
@@ -557,6 +605,7 @@ const announcement = computed(() => {
           :bold-sub="c.boldSub"
           :variant="c.variant"
           :icon="c.icon"
+          :tooltip="c.tooltip"
           :transition-key="selectedGroup"
         />
       </div>

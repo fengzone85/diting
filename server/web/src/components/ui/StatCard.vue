@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { Component } from 'vue';
+import DataTooltip from './DataTooltip.vue';
 
 interface Props {
   label: string;
@@ -24,6 +25,12 @@ interface Props {
    * 不传则无动画（后台 md 卡、以及无分组场景）。
    */
   transitionKey?: string | number;
+  /**
+   * 数值区悬浮明细（2026-12-06，对齐上游 GeneralMetricCard.tooltip）。
+   * 多行用 \n 分隔；不传则不渲染气泡（避免空气泡）。
+   * 仅 sm 档生效 —— 后台 md 卡不需要。
+   */
+  tooltip?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), { variant: 'default', size: 'md' });
@@ -86,9 +93,24 @@ const subWeight = computed(() =>
     </div>
     <!-- 数值区：分组切换时走 metric-switch 过渡（对齐上游 NodeGeneralCards 的
          Transition name="metric-switch" mode="out-in"）。仅 sm 档启用（后台 md 卡无分组切换）。
-         transitionKey 由调用方传入（HomeView 传 selectedGroup），缺省时退化为无动画。 -->
-    <Transition v-if="isSm && transitionKey" name="metric-switch" mode="out-in">
-      <div :key="transitionKey" class="flex flex-col">
+         transitionKey 由调用方传入（HomeView 传 selectedGroup），缺省时退化为无动画。
+         外层 DataTooltip 只在 sm 档且传了 tooltip 时渲染气泡（对齐上游：触发范围是数值区而非整卡，
+         整卡已有 card-hover 位移；md 档传 undefined 故不渲染）。 -->
+    <DataTooltip :content="isSm ? tooltip : undefined" as="div" class="flex flex-col">
+      <Transition v-if="isSm && transitionKey" name="metric-switch" mode="out-in">
+        <div :key="transitionKey" class="flex flex-col">
+          <p
+            class="shrink-0 text-content"
+            :class="[valueClass, valueWeight, isSm && !spreadOn ? '' : 'mt-1.5']"
+          >{{ value }}</p>
+          <p
+            v-if="sub"
+            class="text-secondary"
+            :class="[subClass, subWeight, isSm && !spreadOn ? '' : 'mt-1']"
+          >{{ sub }}</p>
+        </div>
+      </Transition>
+      <template v-else>
         <p
           class="shrink-0 text-content"
           :class="[valueClass, valueWeight, isSm && !spreadOn ? '' : 'mt-1.5']"
@@ -98,18 +120,7 @@ const subWeight = computed(() =>
           class="text-secondary"
           :class="[subClass, subWeight, isSm && !spreadOn ? '' : 'mt-1']"
         >{{ sub }}</p>
-      </div>
-    </Transition>
-    <template v-else>
-      <p
-        class="shrink-0 text-content"
-        :class="[valueClass, valueWeight, isSm && !spreadOn ? '' : 'mt-1.5']"
-      >{{ value }}</p>
-      <p
-        v-if="sub"
-        class="text-secondary"
-        :class="[subClass, subWeight, isSm && !spreadOn ? '' : 'mt-1']"
-      >{{ sub }}</p>
-    </template>
+      </template>
+    </DataTooltip>
   </div>
 </template>

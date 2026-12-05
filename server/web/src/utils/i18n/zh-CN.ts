@@ -684,6 +684,8 @@ export const zhCN: Record<string, string> = {
   'public.diskUsage': '磁盘占用',
   'public.netRate': '实时速率',
   'public.netRatePartial': '部分节点速率不可用',
+  'public.tipMore': '…等 {n} 台',
+  'public.tipDays': '{n} 天后到期',
   'public.swap': '交换分区',
   'public.traffic': 'TFC',
   'public.trafficOverview': '流量概览',
