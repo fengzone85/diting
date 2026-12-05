@@ -580,6 +580,32 @@ body {
 /* 无数据（pct=null）：中性灰，两套主题都需可见 */
 .bar-day-none { background-color: color-mix(in srgb, var(--text-muted) 40%, transparent); }
 
+/* 顶部卡数值切换过渡（2026-12-05，对齐上游 NodeGeneralCards 的 metric-switch）。
+   分组切换时数值淡出淡入，避免数字硬跳。prefers-reduced-motion 下完全禁用。 */
+.metric-switch-enter-active,
+.metric-switch-leave-active {
+  transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.metric-switch-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.metric-switch-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .metric-switch-enter-active,
+  .metric-switch-leave-active {
+    transition: none;
+  }
+  .metric-switch-enter-from,
+  .metric-switch-leave-to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 /* 统一小卡片：node 页顶部指标条、两组时间范围切换、首页分组标签共用。
    尺寸/排布由模板里的 Tailwind utilities 提供（自定义裸规则会被构建链丢弃，
    实测产物中只剩下方带 !important 的声明），这里只处理交互态。 */

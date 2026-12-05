@@ -95,10 +95,39 @@ const cardMaxWidth = computed(() => {
   return map[size] || map.comfortable;
 });
 
+// 分组 Tabs（2026-11-11）：原先按组分段铺开，组内数量差异大（1 台 / 十几台）会在每组
+// 末尾留下「小尾巴」，首页整体错落。改为单一网格 + Tabs 过滤：任意时刻只有一张网格，
+// 列数仍由 cardSizeClass 决定（comfortable 档 ≥1280px 即一行四个）。
+// 2026-12-05：定义上移到 overviewCards 之前 —— 顶部卡要跟随分组（scopedAgents）。
+const GROUP_STORAGE_KEY = 'diting-group';
+const selectedGroup = ref<string>(localStorage.getItem(GROUP_STORAGE_KEY) || 'all');
+function setGroup(key: string) {
+  selectedGroup.value = key;
+  localStorage.setItem(GROUP_STORAGE_KEY, key);
+}
+
+// 顶部卡与快捷统计卡的数据域（2026-12-05，对齐上游 HomeView 的 :nodes="groupNodeList"）。
+// 上游小卡片跟随分组切换；diting 此前固定用 state.agents（全部节点），
+// 切到某分组后顶部卡仍显示全量，用户会以为没更新。
+// 口径：只跟随「分组」这一导航维度，**不跟随**搜索词与快捷筛选（否则每敲一个字符卡片就跳）。
+const scopedAgents = computed(() => {
+  const ags = state.agents;
+  if (selectedGroup.value === 'all') return ags;
+  return ags.filter((a) => (a.group || a.grp || '默认分组') === selectedGroup.value);
+});
+
 // 总览卡片方案（对齐上游首页总览卡片方案）
 const overviewCards = computed(() => {
-  const o = state.overview;
-  const ags = state.agents;
+  // 分组后 state.overview（服务端全局汇总）不再适用：online/offline/total/cpu_avg/mem_avg
+  // 全部由 scopedAgents 重算，避免「切了分组但数值还是全量」。
+  const ags = scopedAgents.value;
+  const o = {
+    online: ags.filter((a) => a.online).length,
+    offline: ags.filter((a) => !a.online).length,
+    total: ags.length,
+    cpu_avg: avgOf(ags, (a) => a.cpu_percent ?? a.cpu),
+    mem_avg: avgOf(ags, (a) => a.mem_pct),
+  };
   const sum = (f: (a: Agent) => number) => ags.reduce((s, a) => s + (f(a) || 0), 0);
   const expiring = ags.filter((a) => a.expire_at && new Date(a.expire_at).getTime() - Date.now() < 30 * 864e5).length;
   const highLoad = ags.filter((a) => (a.cpu_percent ?? a.cpu ?? 0) >= 80).length;
@@ -202,15 +231,25 @@ const overviewCards = computed(() => {
           icon: markRaw(TransferData),
         }
       : { label: t('public.quota'), value: usedText, sub: `/ ∞`, variant: 'default', icon: markRaw(TransferData) },
+    // 以下三张是**系统全局维度**统计（有几个分组 / 国家 / 厂商），刻意不跟随分组：
+    // 跟随的话切到任一分组都会恒显示 1，语义从「系统有几个分组」变成「当前分组有几个子组」，
+    // 而系统没有子组概念。故继续读 state.agents / groupedAgents。
     groups: { label: t('public.groups'), value: String(Object.keys(groupedAgents.value).length), variant: 'default', icon: markRaw(Server) },
-    country: { label: t('public.countries'), value: String(new Set(ags.map((a) => a.country_code).filter(Boolean)).size), variant: 'default', icon: markRaw(Server) },
-    merchant: { label: t('public.merchants'), value: String(new Set(ags.map((a) => a.merchant).filter(Boolean)).size), variant: 'default', icon: markRaw(Server) },
+    country: { label: t('public.countries'), value: String(new Set(state.agents.map((a) => a.country_code).filter(Boolean)).size), variant: 'default', icon: markRaw(Server) },
+    merchant: { label: t('public.merchants'), value: String(new Set(state.agents.map((a) => a.merchant).filter(Boolean)).size), variant: 'default', icon: markRaw(Server) },
     gpu: { label: t('public.gpu'), value: '-', variant: 'default', icon: markRaw(Cpu) },
   };
   const keys = cardSchemeKeys();
   const cols = Math.min(keys.length, 4);
   return { items: keys.map((k) => map[k]).filter(Boolean), cols };
 });
+
+// 有值节点的算术平均（无有效值返回 null，前端显示 '-'）。
+// 分组联动后 cpu_avg / mem_avg 不能读 state.overview（服务端全局汇总），改由此重算。
+function avgOf(list: Agent[], pick: (a: Agent) => number | null | undefined): number | null {
+  const vals = list.map(pick).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  return vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
+}
 
 function fmtBytes(n: number): string {
   if (!n) return '-';
@@ -268,23 +307,88 @@ const {
   setCode: setDisplayCode,
 } = useDisplayCurrency();
 
-function billingMoney(field: 'total_value' | 'remaining_value' | 'monthly_cost'): string | null {
+// 按当前分组重算的计费汇总（2026-12-05 分组联动）。
+// state.overview.billing 是服务端对**全部节点**按汇率折算的结果；分组后金额口径变了，
+// 但**汇率本身与节点无关**，故复用服务端的 by_currency[code].rate，只重算分组内的原币聚合。
+// 缺 rate 的币种不并入总额（沿用服务端口径），只出现在 missing 里。
+type BillingField = 'total_value' | 'remaining_value' | 'monthly_cost';
+function agentAmount(a: Agent, field: BillingField): number {
+  if (field === 'total_value') return typeof a.price === 'number' && a.price > 0 ? a.price : 0;
+  if (field === 'remaining_value') return a.remaining_value && a.remaining_value > 0 ? a.remaining_value : 0;
+  return a.monthly_cost && a.monthly_cost > 0 ? a.monthly_cost : 0;
+}
+const scopedBilling = computed(() => {
   const b = state.overview?.billing;
+  if (!b) return null;
+  // 分组内按币种聚合原币金额
+  const originals = new Map<string, number>();
+  for (const a of scopedAgents.value) {
+    const code = a.currency || '¥';
+    for (const field of ['total_value', 'remaining_value', 'monthly_cost'] as BillingField[]) {
+      const v = agentAmount(a, field);
+      if (!(v > 0)) continue;
+      const key = `${field}|${code}`;
+      originals.set(key, (originals.get(key) || 0) + v);
+    }
+  }
+  const sumOf = (field: BillingField): number => {
+    let total = 0;
+    for (const [key, amount] of originals) {
+      const [f, code] = key.split('|');
+      if (f !== field) continue;
+      const rate = b.by_currency[code]?.rate;
+      // 缺汇率的币种不计入总额（与服务端一致）
+      if (rate == null) continue;
+      total += amount * rate;
+    }
+    return total;
+  };
+  const byCurrency = new Map<string, { symbol: string; rate: number | null; original: Record<BillingField, number> }>();
+  for (const [key, amount] of originals) {
+    const [f, code] = key.split('|') as [BillingField, string];
+    const srv = b.by_currency[code];
+    const entry = byCurrency.get(code) || {
+      symbol: srv?.symbol || code,
+      rate: srv?.rate ?? null,
+      original: { total_value: 0, remaining_value: 0, monthly_cost: 0 },
+    };
+    entry.original[f] = amount;
+    byCurrency.set(code, entry);
+  }
+  const missing = [...byCurrency.entries()].filter(([, x]) => x.rate == null).map(([code]) => code);
+  return {
+    base_symbol: b.base_symbol,
+    base_currency: b.base_currency,
+    base_currency_code: b.base_currency_code,
+    fx_updated_at: b.fx_updated_at,
+    // 访客「显示币种」换算率与节点无关，直接沿用服务端
+    display_rates: b.display_rates,
+    total_value: sumOf('total_value'),
+    remaining_value: sumOf('remaining_value'),
+    monthly_cost: sumOf('monthly_cost'),
+    by_currency: Object.fromEntries(byCurrency),
+    missing,
+  };
+});
+
+function billingMoney(field: BillingField): string | null {
+  const b = scopedBilling.value;
   if (!b || !(b[field] > 0)) return null;
   return `${displaySymbol.value || b.base_symbol || b.base_currency}${toDisplayAmount(b[field]).toFixed(2)}`;
 }
 // 悬浮明细：原币金额 [×汇率 → 标准货币]，附未折算币种与汇率时间
-function billingTitle(field: 'total_value' | 'remaining_value' | 'monthly_cost'): string | undefined {
-  const b = state.overview?.billing;
+function billingTitle(field: BillingField): string | undefined {
+  const b = scopedBilling.value;
   if (!b) return undefined;
   const baseSym = b.base_symbol || b.base_currency;
   const rows = Object.entries(b.by_currency)
     .filter(([, x]) => (x.original[field] || 0) > 0)
-    .map(([, x]) => {
-      const sym = x.symbol || x.code;
+    .map(([code, x]) => {
+      const sym = x.symbol || code;
       const orig = `${sym}${x.original[field].toFixed(2)}`;
-      if (x.rate == null || !x.converted) return `${orig}（未折算）`;
-      return x.rate === 1 ? orig : `${orig} ×${x.rate} → ${baseSym}${x.converted[field].toFixed(2)}`;
+      if (x.rate == null) return `${orig}（未折算）`;
+      const converted = x.original[field] * x.rate;
+      return x.rate === 1 ? orig : `${orig} ×${x.rate} → ${baseSym}${converted.toFixed(2)}`;
     });
   if (b.missing.length) rows.push(t('public.fxMissing', { n: b.missing.length }));
   if (b.fx_updated_at) rows.push(t('public.fxBasis', { time: new Date(b.fx_updated_at).toLocaleString() }));
@@ -321,7 +425,9 @@ type QuickStat = {
   filterable?: boolean;  // false = 纯展示，不参与节点筛选
 };
 const quickFilters = computed<QuickStat[]>(() => {
-  const ags = state.agents;
+  // 语义（2026-12-05）：「**当前分组内**的节点数」，不随自身点击（activeQuick）变化 ——
+  // 点击它只筛选下方列表，卡片数字不动。与顶部卡「只跟随分组」口径一致。
+  const ags = scopedAgents.value;
   const remainingParts = sumByCurrency(ags, (a) => a.remaining_value);
   return [
     { key: 'fav', label: t('public.favorites'), count: ags.filter((a) => isFavoriteNode(a.id)).length },
@@ -383,15 +489,6 @@ const filteredAgents = computed(() => {
   return ags;
 });
 
-// 分组 Tabs（2026-11-11）：原先按组分段铺开，组内数量差异大（1 台 / 十几台）会在每组
-// 末尾留下「小尾巴」，首页整体错落。改为单一网格 + Tabs 过滤：任意时刻只有一张网格，
-// 列数仍由 cardSizeClass 决定（comfortable 档 ≥1280px 即一行四个）。
-const GROUP_STORAGE_KEY = 'diting-group';
-const selectedGroup = ref<string>(localStorage.getItem(GROUP_STORAGE_KEY) || 'all');
-function setGroup(key: string) {
-  selectedGroup.value = key;
-  localStorage.setItem(GROUP_STORAGE_KEY, key);
-}
 // 计数按「当前搜索 / 快捷筛选后可见数」统计：点进去能看到多少台就显示多少台。
 const groupTabs = computed(() => {
   const counts = new Map<string, number>();
@@ -460,6 +557,7 @@ const announcement = computed(() => {
           :bold-sub="c.boldSub"
           :variant="c.variant"
           :icon="c.icon"
+          :transition-key="selectedGroup"
         />
       </div>
 

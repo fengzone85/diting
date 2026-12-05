@@ -19,6 +19,11 @@ interface Props {
   boldSub?: boolean;
   /** 右上角图标（2026-12-05 对齐上游 NodeGeneralCards；仅 sm 档渲染） */
   icon?: Component;
+  /**
+   * 数值切换动画的 key（2026-12-05）：传分组标识时，分组切换走 metric-switch 过渡。
+   * 不传则无动画（后台 md 卡、以及无分组场景）。
+   */
+  transitionKey?: string | number;
 }
 
 const props = withDefaults(defineProps<Props>(), { variant: 'default', size: 'md' });
@@ -63,10 +68,12 @@ const subWeight = computed(() =>
 
 <template>
   <!-- 成对指标卡（spread）：标题、主值、副行依次紧凑排列，两行数值间距固定 4px。
-       非 spread 的 sm 卡对齐上游：整卡 group + 右上角图标 + 标签/数值上下分布。 -->
+       非 spread 的 sm 卡对齐上游：整卡 group + 右上角图标 + 标签/数值上下分布。
+       2026-12-05：`group` 提到 sm 档无条件 —— 原先与 spread 绑定，导致 spread 卡
+       拿不到 group 类、图标 hover 永不亮起（`group-hover:text-slate-500` 失效）。 -->
   <div
     class="glass card-hover flex flex-col"
-    :class="[padClass, variantClass, isSm && !spreadOn ? 'group justify-between gap-1' : '']"
+    :class="[padClass, variantClass, isSm ? 'group' : '', isSm && !spreadOn ? 'justify-between gap-1' : '']"
   >
     <div class="flex items-start justify-between gap-2">
       <p :class="labelClass" class="shrink-0 text-secondary">{{ label }}</p>
@@ -77,14 +84,32 @@ const subWeight = computed(() =>
         class="shrink-0 text-slate-500/20 transition-colors group-hover:text-slate-500"
       />
     </div>
-    <p
-      class="shrink-0 text-content"
-      :class="[valueClass, valueWeight, isSm && !spreadOn ? '' : 'mt-1.5']"
-    >{{ value }}</p>
-    <p
-      v-if="sub"
-      class="text-secondary"
-      :class="[subClass, subWeight, isSm && !spreadOn ? '' : 'mt-1']"
-    >{{ sub }}</p>
+    <!-- 数值区：分组切换时走 metric-switch 过渡（对齐上游 NodeGeneralCards 的
+         Transition name="metric-switch" mode="out-in"）。仅 sm 档启用（后台 md 卡无分组切换）。
+         transitionKey 由调用方传入（HomeView 传 selectedGroup），缺省时退化为无动画。 -->
+    <Transition v-if="isSm && transitionKey" name="metric-switch" mode="out-in">
+      <div :key="transitionKey" class="flex flex-col">
+        <p
+          class="shrink-0 text-content"
+          :class="[valueClass, valueWeight, isSm && !spreadOn ? '' : 'mt-1.5']"
+        >{{ value }}</p>
+        <p
+          v-if="sub"
+          class="text-secondary"
+          :class="[subClass, subWeight, isSm && !spreadOn ? '' : 'mt-1']"
+        >{{ sub }}</p>
+      </div>
+    </Transition>
+    <template v-else>
+      <p
+        class="shrink-0 text-content"
+        :class="[valueClass, valueWeight, isSm && !spreadOn ? '' : 'mt-1.5']"
+      >{{ value }}</p>
+      <p
+        v-if="sub"
+        class="text-secondary"
+        :class="[subClass, subWeight, isSm && !spreadOn ? '' : 'mt-1']"
+      >{{ sub }}</p>
+    </template>
   </div>
 </template>
