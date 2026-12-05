@@ -14,6 +14,9 @@
   --success: #31c99a;
   --warning: #fbbf24;
   --danger: #fb7185;
+  /* 信息色：上游 --info oklch(0.68 0.13 230)，用于「ETA 预测 / 提示」这类中性强调，
+     此前组件里用 text-sky-300 硬编码（靠 [data-theme=light] [class*=] 补救亮色）。 */
+  --info: #5eb8f0;
   --border: rgb(255 255 255 / 0.10);
 
   /* 毛玻璃预设（data-glass 控制），默认 emerald。
@@ -95,6 +98,8 @@
   --success: #079b75;                                /* 上游 --accent-9 */
   --warning: #ca8a04;
   --danger: #dc2626;
+  /* 亮色信息色：上游 --info oklch(0.6 0.118 230)，比暗色更深以保证白底可读 */
+  --info: #0284c7;
   --border: rgb(68 83 94 / 0.22);
   --glass-tint: #ffffffad;                            /* 上游亮色卡片 68% 不透明白 */
   --glass-tint-hover: #ffffffe6;                      /* 悬停 90% 浅半透 */
@@ -263,6 +268,26 @@
 .text-secondary { color: var(--text-secondary); }
 .text-muted { color: var(--text-muted); }
 .text-accent { color: var(--accent); }
+/* 状态语义色（2026-12-05 UI 一致性）：此前组件里散落 text-emerald-400 / text-rose-400 /
+   text-amber-400 / text-sky-300 等硬编码类，亮色下靠 [data-theme="light"] [class*="..."]
+   逐条 !important 补救（见上方 177-240 行）。改用语义 class 后不再依赖那套补救，
+   亮暗对比度统一由 --success / --warning / --danger / --info 四个 token 决定。
+   注意：.bar-fill.text-rose-400 / .text-amber-400（见文件末尾）仍被 NodeCard 的进度条
+   依赖，故那两处硬编码类名在组件侧保持不动。 */
+.text-success { color: var(--success); }
+.text-warning { color: var(--warning); }
+.text-danger { color: var(--danger); }
+.text-info { color: var(--info); }
+/* 状态底色（带透明度）：替代 bg-red-500/28 这类硬编码，用 color-mix 跟随 token。
+   28/22/18 三档对应原 bg-red-500/28、bg-amber-500/22、bg-emerald-500/18 的观感。 */
+.bg-danger-soft { background-color: color-mix(in srgb, var(--danger) 28%, transparent); }
+.bg-warning-soft { background-color: color-mix(in srgb, var(--warning) 22%, transparent); }
+.bg-success-soft { background-color: color-mix(in srgb, var(--success) 18%, transparent); }
+.bg-info-soft { background-color: color-mix(in srgb, var(--info) 15%, transparent); }
+/* 状态描边（.border-*-soft）定义在 .glass 规则之后 —— 见文件中部「毛玻璃卡片」段下方。
+   原因：.glass 用 `border` 简写 + !important，同为 !important 时按源码顺序决胜，
+   语义描边必须排在 .glass 之后才能生效（实测：放在前面会被 .glass 覆盖成
+   rgba(255,255,255,0.06)，即描边完全不可见）。 */
 
 /* ---- 参考面板类名兼容层（2026-10-12 列表模式审计发现并补齐）----
    部分组件移植自玻璃拟态主题，残留 text-foreground / text-muted-foreground /
@@ -277,7 +302,6 @@
 .text-foreground\/70 { color: color-mix(in srgb, var(--text-primary) 70%, transparent); }
 .text-foreground\/75 { color: color-mix(in srgb, var(--text-primary) 75%, transparent); }
 .text-muted-foreground { color: var(--text-secondary); }
-.text-success { color: var(--success); }
 .bg-background\/40,
 .bg-background\/70,
 .hover\:bg-background\/70:hover { background-color: var(--bg-secondary); }
@@ -501,6 +525,17 @@ body {
   .glass { background-color: var(--bg-secondary) !important; }
   .card-metric { background: var(--bg-surface) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 }
+
+/* 状态描边（2026-12-05 UI 一致性）：必须排在 .glass 之后。
+   .glass 用 `border: 1px solid ... !important`（简写含 border-color），本组规则同为
+   !important 时按源码顺序决胜——放在 .glass 之前会被覆盖成 rgba(255,255,255,0.06)，
+   实测描边完全不可见（2026-12-05 headless Chrome 取证）。
+   同理，Tailwind 的 border-emerald-500/30 之类位于 @layer utilities，层级更低，
+   在 .glass 上根本不生效——这正是原 StatCard variant 描边「写了却看不见」的原因。
+   写法用双类选择器（.glass.border-*）提高特异性，hover 态由 .glass:hover 接管。 */
+.glass.border-success-soft { border-color: color-mix(in srgb, var(--success) 32%, transparent) !important; }
+.glass.border-warning-soft { border-color: color-mix(in srgb, var(--warning) 32%, transparent) !important; }
+.glass.border-danger-soft { border-color: color-mix(in srgb, var(--danger) 32%, transparent) !important; }
 
 /* 网络质量探测目标详情浮层：默认只显示「名称 + 平均延迟」，hover / 键盘聚焦才展开。
    用显式选择器而非 Tailwind v4 的命名组变体（其生成 :is(:where(.group/x):hover *) 在

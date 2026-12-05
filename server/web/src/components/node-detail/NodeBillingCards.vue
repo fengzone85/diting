@@ -67,11 +67,11 @@ const billingCards = computed(() => {
 
 // 剩余时间状态对应的文字颜色（对齐参考面板：过期/紧急红、警告橙、长期灰、正常绿）
 const remainingStatusClass: Record<string, string> = {
-  expired: 'text-rose-400',
-  critical: 'text-rose-400',
-  warning: 'text-orange-400',
+  expired: 'text-danger',
+  critical: 'text-danger',
+  warning: 'text-warning',
   long_term: 'text-muted-foreground',
-  normal: 'text-emerald-400',
+  normal: 'text-success',
 };
 </script>
 
@@ -81,7 +81,7 @@ const remainingStatusClass: Record<string, string> = {
     <div
       v-for="card in billingCards"
       :key="card.key"
-      class="glass group flex flex-col gap-1 rounded-md border-none p-3 transition-all"
+      class="glass group flex flex-col gap-1 p-4 transition-all"
     >
       <div class="flex items-center gap-1.5 text-xs text-secondary">
         <component :is="card.icon" :size="14" />

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, computed, nextTick, markRaw } from 'vue';
+import type { Component } from 'vue';
 import AppHeader from '../components/AppHeader.vue';
 import NodeCard from '../components/NodeCard.vue';
 import NodeCardSimple from '../components/NodeCardSimple.vue';
@@ -16,6 +17,7 @@ import { aggregateNetworkRates } from '../utils/trafficRates';
 import {
   GridFour, ListTwo, LayoutOne, LayoutFour, ApplicationMenu, GridTwo, Search,
   Star, Server, Wifi, SpeedOne, Time, Wallet,
+  Cpu, Memory, HardDisk, TransferData, DashboardOne,
 } from '../components/icons';
 
 const { state, visibleAgents, groupedAgents, setLayout, setTemplate, setSearch, reorderAgents, isFavoriteNode } = useApp();
@@ -141,20 +143,20 @@ const overviewCards = computed(() => {
   // 平均系统负载（ops 方案）：仅统计有 load1 上报的节点
   const loadValues = ags.map((a) => a.load1).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
   const avgLoad = loadValues.length ? loadValues.reduce((s, v) => s + v, 0) / loadValues.length : null;
-  const map: Record<string, { label: string; value: string; sub?: string; compact?: boolean; subBig?: boolean; spread?: boolean; boldSub?: boolean; variant: 'default' | 'success' | 'danger' | 'warning' }> = {
-    online: { label: t('public.online'), value: String(o?.online ?? '-'), variant: 'success' },
-    offline: { label: t('public.offline'), value: String(o?.offline ?? '-'), variant: 'danger' },
-    warn: { label: t('public.highLoad'), value: String(highLoad), variant: 'warning' },
-    total: { label: t('public.totalAgents'), value: String(o?.total ?? '-'), variant: 'default' },
-    cpu: { label: t('public.avgCpu'), value: o?.cpu_avg != null ? `${o.cpu_avg.toFixed(1)}%` : '-', variant: 'warning' },
-    mem: { label: t('public.avgMem'), value: o?.mem_avg != null ? `${o.mem_avg.toFixed(1)}%` : '-', variant: 'default' },
+  const map: Record<string, { label: string; value: string; sub?: string; compact?: boolean; subBig?: boolean; spread?: boolean; boldSub?: boolean; variant: 'default' | 'success' | 'danger' | 'warning'; icon?: Component }> = {
+    online: { label: t('public.online'), value: String(o?.online ?? '-'), variant: 'success', icon: markRaw(Wifi) },
+    offline: { label: t('public.offline'), value: String(o?.offline ?? '-'), variant: 'danger', icon: markRaw(Wifi) },
+    warn: { label: t('public.highLoad'), value: String(highLoad), variant: 'warning', icon: markRaw(SpeedOne) },
+    total: { label: t('public.totalAgents'), value: String(o?.total ?? '-'), variant: 'default', icon: markRaw(Server) },
+    cpu: { label: t('public.avgCpu'), value: o?.cpu_avg != null ? `${o.cpu_avg.toFixed(1)}%` : '-', variant: 'warning', icon: markRaw(Cpu) },
+    mem: { label: t('public.avgMem'), value: o?.mem_avg != null ? `${o.mem_avg.toFixed(1)}%` : '-', variant: 'default', icon: markRaw(Memory) },
     // 「系统负载」≠「高负载节点数」：原先与 warn 共用 highLoad 计数和同一个
     // i18n 文案，导致 ops 方案里出现两张一模一样的「高负载」卡。
     // 这里改为各节点 load1 的均值。
-    load: { label: t('public.avgLoad'), value: avgLoad != null ? avgLoad.toFixed(2) : '-', variant: 'default' },
-    disk: { label: t('public.diskUsage'), value: '-', variant: 'default' },
+    load: { label: t('public.avgLoad'), value: avgLoad != null ? avgLoad.toFixed(2) : '-', variant: 'default', icon: markRaw(DashboardOne) },
+    disk: { label: t('public.diskUsage'), value: '-', variant: 'default', icon: markRaw(HardDisk) },
     net: { label: t('public.netRate'), ...liveTraffic },
-    swap: { label: t('public.swap'), value: '-', variant: 'default' },
+    swap: { label: t('public.swap'), value: '-', variant: 'default', icon: markRaw(Memory) },
     // 总即时流量（2026-10-12 用户指定）：替换原「运行时间(uptime)」占位卡
     // （其 value 一直是 '-' 未实现）。下行主行 + 上行副行；空闲显示 0 B/s 而非 '-'。
     instant_traffic: { label: t('public.instantTraffic'), ...liveTraffic },
@@ -163,6 +165,7 @@ const overviewCards = computed(() => {
       label: t('public.currentOnline'),
       value: `${o?.online ?? '-'} / ${o?.total ?? '-'}`,
       variant: 'success',
+      icon: markRaw(Server),
     },
     // 流量概览（2026-10-21 用户指定）：原「TFC」卡改为双排显示本月上行/下行
     // spread：上行贴标题、下行贴卡底，两行在卡内上下分布
@@ -176,17 +179,18 @@ const overviewCards = computed(() => {
       boldSub: totalRx > totalTx,
       variant: 'default',
     },
-    traffic_total: { label: t('public.trafficTotal'), value: fmtBytes(totalRx + totalTx), variant: 'default' },
-    rx_month: { label: t('public.rxMonth'), value: fmtBytes(totalRx), variant: 'default' },
-    tx_month: { label: t('public.txMonth'), value: fmtBytes(totalTx), variant: 'default' },
-    price: { label: t('public.monthlyCost'), value: monthlyCostText, variant: 'default' },
+    traffic_total: { label: t('public.trafficTotal'), value: fmtBytes(totalRx + totalTx), variant: 'default', icon: markRaw(TransferData) },
+    rx_month: { label: t('public.rxMonth'), value: fmtBytes(totalRx), variant: 'default', icon: markRaw(TransferData) },
+    tx_month: { label: t('public.txMonth'), value: fmtBytes(totalTx), variant: 'default', icon: markRaw(TransferData) },
+    price: { label: t('public.monthlyCost'), value: monthlyCostText, variant: 'default', icon: markRaw(Wallet) },
     remaining: {
       label: t('public.remainingValue'),
       value: remainingText,
       sub: `${t('public.totalValue')} ${assetTotalText}`,
       variant: 'success',
+      icon: markRaw(Wallet),
     },
-    expire: { label: t('public.expiring'), value: String(expiring), variant: 'warning' },
+    expire: { label: t('public.expiring'), value: String(expiring), variant: 'warning', icon: markRaw(Time) },
     // 流量配额（2026-10-21）：原为写死 '-'。有配额时主值显示使用率、
     // 副行显示「已用 / 配额」；未配置配额（全为 0）时显示已用量 + ∞。
     quota: totalQuotaGb > 0
@@ -195,12 +199,13 @@ const overviewCards = computed(() => {
           value: `${quotaPct.toFixed(1)}%`,
           sub: `${usedText} / ${fmtBytes(quotaBytes)}`,
           variant: quotaPct >= 90 ? 'danger' : quotaPct >= 75 ? 'warning' : 'default',
+          icon: markRaw(TransferData),
         }
-      : { label: t('public.quota'), value: usedText, sub: `/ ∞`, variant: 'default' },
-    groups: { label: t('public.groups'), value: String(Object.keys(groupedAgents.value).length), variant: 'default' },
-    country: { label: t('public.countries'), value: String(new Set(ags.map((a) => a.country_code).filter(Boolean)).size), variant: 'default' },
-    merchant: { label: t('public.merchants'), value: String(new Set(ags.map((a) => a.merchant).filter(Boolean)).size), variant: 'default' },
-    gpu: { label: t('public.gpu'), value: '-', variant: 'default' },
+      : { label: t('public.quota'), value: usedText, sub: `/ ∞`, variant: 'default', icon: markRaw(TransferData) },
+    groups: { label: t('public.groups'), value: String(Object.keys(groupedAgents.value).length), variant: 'default', icon: markRaw(Server) },
+    country: { label: t('public.countries'), value: String(new Set(ags.map((a) => a.country_code).filter(Boolean)).size), variant: 'default', icon: markRaw(Server) },
+    merchant: { label: t('public.merchants'), value: String(new Set(ags.map((a) => a.merchant).filter(Boolean)).size), variant: 'default', icon: markRaw(Server) },
+    gpu: { label: t('public.gpu'), value: '-', variant: 'default', icon: markRaw(Cpu) },
   };
   const keys = cardSchemeKeys();
   const cols = Math.min(keys.length, 4);
@@ -435,7 +440,7 @@ const announcement = computed(() => {
       <ErrorMessage v-if="state.error" class="mb-6" :message="state.error" />
 
       <!-- 公告：admin 在设置里开启后由 /api/public/meta 下发（纯文本，不渲染 HTML） -->
-      <div v-if="announcement" class="glass mb-4 rounded-xl px-4 py-3">
+      <div v-if="announcement" class="glass mb-4 px-4 py-3">
         <h2 v-if="announcement.title" class="mb-1 text-sm font-semibold text-content">{{ announcement.title }}</h2>
         <p class="whitespace-pre-line text-xs leading-relaxed text-secondary">{{ announcement.content }}</p>
       </div>
@@ -454,6 +459,7 @@ const announcement = computed(() => {
           :spread="c.spread"
           :bold-sub="c.boldSub"
           :variant="c.variant"
+          :icon="c.icon"
         />
       </div>
 
@@ -463,7 +469,7 @@ const announcement = computed(() => {
         <button
           v-for="q in quickFilters"
           :key="q.key"
-          class="glass group flex h-[38px] min-w-0 items-center gap-2 rounded-md px-2.5 text-left transition-all"
+          class="glass group flex h-[38px] min-w-0 items-center gap-2 px-2.5 text-left transition-all"
           :class="[
             activeQuick === q.key ? 'ring-1 ring-sky-400/70' : '',
             q.filterable === false ? 'cursor-default' : 'hover:ring-1 hover:ring-slate-500/40',

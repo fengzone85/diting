@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import type { Component } from 'vue';
 
 interface Props {
   label: string;
@@ -16,47 +17,74 @@ interface Props {
   spread?: boolean;
   /** spread 专用：副行数值更大时为 true——副行加粗、主行常规（两行字号始终一致） */
   boldSub?: boolean;
+  /** 右上角图标（2026-12-05 对齐上游 NodeGeneralCards；仅 sm 档渲染） */
+  icon?: Component;
 }
 
 const props = withDefaults(defineProps<Props>(), { variant: 'default', size: 'md' });
 
+// variant 只表达语义状态，边框/阴影跟随语义 token（不再硬编码 emerald/amber/rose）。
+// 2026-12-05：原实现用 border-emerald-500/30 等 Tailwind 类，但 .glass 的
+// `border: 1px solid ... !important` 位于所有 @layer 之外，会覆盖 @layer utilities
+// 里的 border-color —— 也就是说这些边框色此前根本没生效。改用同样位于无层区的
+// .border-*-soft 才能真正落地（见 main.css 语义色段）。
 const variantClass = {
   default: 'border-divider',
-  success: 'border-emerald-500/30 shadow-emerald-500/10',
-  warning: 'border-amber-500/30 shadow-amber-500/10',
-  danger: 'border-rose-500/30 shadow-rose-500/10',
+  success: 'border-success-soft',
+  warning: 'border-warning-soft',
+  danger: 'border-danger-soft',
 }[props.variant];
 
 const isSm = props.size === 'sm';
-const padClass = isSm ? 'p-4' : 'p-5';
-// 前台总览：标题加粗、数值常规字重（后台卡片维持原样式）
-const labelClass = isSm ? 'text-xs font-bold' : 'text-sm';
+// 前台总览（sm）取 p-3，对齐上游 NodeGeneralCards 的 content-class="h-full !p-3"；
+// 后台卡片（md）维持 p-5 不变。
+const padClass = isSm ? 'p-3' : 'p-5';
+// 前台总览：标签对齐上游 `text-xs font-medium tracking-wider`；
+// 后台卡片维持原 text-sm。
+const labelClass = isSm ? 'text-xs font-medium tracking-wider' : 'text-sm';
 // spread（上行/下行成对指标，流量概览/实时速率）：两行 14px，比单值卡轻一档；
-// 非 spread 的单值卡（当前在线/CPU/内存）sm 档加大到 20px，突出核心数字。
+// 非 spread 的单值卡 sm 档对齐上游 `text-2xl font-bold leading-none tracking-tight`，
+// 突出核心数字（原为 text-xl）。
 const spreadOn = props.spread === true;
 const valueClass = spreadOn
   ? 'text-sm'
   : isSm
-    ? 'text-xl'
+    ? 'text-2xl font-bold leading-none tracking-tight'
     : (props.compact ? (props.subBig ? 'text-xs' : 'text-base') : 'text-2xl font-semibold');
 // 字重必须响应式：boldSub 随每次轮询数据变化（哪边数值大哪边加粗），
 // 用普通常量只会在组件创建时求值一次，之后永不更新——这就是「加粗方向不变」的原因。
+// sm 档单值卡的字重已并入 valueClass（font-bold），故此处留空。
 const valueWeight = computed(() =>
-  spreadOn ? (props.boldSub ? 'font-normal' : 'font-semibold') : (isSm ? 'font-normal' : ''));
+  spreadOn ? (props.boldSub ? 'font-normal' : 'font-semibold') : (isSm ? '' : ''));
 const subClass = spreadOn ? 'text-sm' : (isSm ? 'text-xs' : (props.subBig ? 'text-base' : 'text-xs'));
 const subWeight = computed(() =>
   spreadOn ? (props.boldSub ? 'font-semibold' : 'font-normal') : '');
 </script>
 
 <template>
-  <!-- 成对指标卡（spread）：标题、主值、副行依次紧凑排列，两行数值间距固定 4px -->
-  <div class="glass card-hover flex flex-col" :class="[padClass, variantClass]">
-    <p :class="labelClass" class="shrink-0 text-secondary">{{ label }}</p>
-    <p class="mt-1.5 shrink-0 text-content" :class="[valueClass, valueWeight]">{{ value }}</p>
+  <!-- 成对指标卡（spread）：标题、主值、副行依次紧凑排列，两行数值间距固定 4px。
+       非 spread 的 sm 卡对齐上游：整卡 group + 右上角图标 + 标签/数值上下分布。 -->
+  <div
+    class="glass card-hover flex flex-col"
+    :class="[padClass, variantClass, isSm && !spreadOn ? 'group justify-between gap-1' : '']"
+  >
+    <div class="flex items-start justify-between gap-2">
+      <p :class="labelClass" class="shrink-0 text-secondary">{{ label }}</p>
+      <component
+        :is="icon"
+        v-if="icon && isSm"
+        :size="20"
+        class="shrink-0 text-slate-500/20 transition-colors group-hover:text-slate-500"
+      />
+    </div>
+    <p
+      class="shrink-0 text-content"
+      :class="[valueClass, valueWeight, isSm && !spreadOn ? '' : 'mt-1.5']"
+    >{{ value }}</p>
     <p
       v-if="sub"
       class="text-secondary"
-      :class="[subClass, subWeight, 'mt-1']"
+      :class="[subClass, subWeight, isSm && !spreadOn ? '' : 'mt-1']"
     >{{ sub }}</p>
   </div>
 </template>

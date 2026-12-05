@@ -57,7 +57,7 @@ const netUsagePct = computed(() => {
   <!-- 顶部四卡：严格对齐参考面板玻璃拟态设计节点详情页（lg 以上 2 列，不强制等高） -->
   <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
     <!-- 硬件信息：glass 毛玻璃卡 + 纵向条目 -->
-    <div class="glass group flex flex-col rounded-md border-none p-3 transition-all">
+    <div class="glass group flex flex-col p-4 transition-all">
       <h3 class="mb-2 text-xs font-medium tracking-wider text-secondary">{{ t('node.sec.hardware') }}</h3>
       <!-- CPU 型号块（对齐参考面板硬件卡顶部大块） -->
       <div class="mb-3 flex flex-col gap-1 rounded-sm bg-slate-500/5 p-2">
@@ -82,7 +82,7 @@ const netUsagePct = computed(() => {
     </div>
 
     <!-- 系统信息 -->
-    <div class="glass group flex flex-col rounded-md border-none p-3 transition-all">
+    <div class="glass group flex flex-col p-4 transition-all">
       <h3 class="mb-2 text-xs font-medium tracking-wider text-secondary">{{ t('node.sec.system') }}</h3>
       <div class="grid grid-cols-2 gap-1">
         <div class="flex min-w-0 flex-col gap-1 rounded-sm bg-slate-500/5 p-2">
@@ -105,7 +105,7 @@ const netUsagePct = computed(() => {
     </div>
 
     <!-- 存储信息：glass 毛玻璃卡 + 纵向紧凑条目 -->
-    <div class="glass group flex flex-col rounded-md border-none p-3 transition-all">
+    <div class="glass group flex flex-col p-4 transition-all">
       <h3 class="mb-2 text-xs font-medium tracking-wider text-secondary">{{ t('node.sec.storage') }}</h3>
       <div class="grid grid-cols-3 gap-1">
         <!-- 内存 -->
@@ -113,7 +113,7 @@ const netUsagePct = computed(() => {
           <div
             v-if="agent.mem_pct != null && agent.mem_pct > 0"
             class="pointer-events-none absolute inset-y-0 left-0 rounded-sm transition-[width,background-color] duration-300 ease-out"
-            :class="agent.mem_pct >= 80 ? 'bg-red-500/28' : agent.mem_pct >= 60 ? 'bg-amber-500/22' : 'bg-emerald-500/18'"
+            :class="agent.mem_pct >= 80 ? 'bg-danger-soft' : agent.mem_pct >= 60 ? 'bg-warning-soft' : 'bg-success-soft'"
             :style="{ width: Math.min(agent.mem_pct, 100) + '%' }"
           ></div>
           <span class="relative z-10 flex gap-1 items-center text-xs text-muted-foreground"><Memory :size="14" /><span>{{ t('node.storage.mem') }}</span></span>
@@ -124,7 +124,7 @@ const netUsagePct = computed(() => {
           <div
             v-if="agent.swap_pct != null && agent.swap_pct > 0"
             class="pointer-events-none absolute inset-y-0 left-0 rounded-sm transition-[width,background-color] duration-300 ease-out"
-            :class="agent.swap_pct >= 80 ? 'bg-red-500/28' : agent.swap_pct >= 60 ? 'bg-amber-500/22' : 'bg-emerald-500/18'"
+            :class="agent.swap_pct >= 80 ? 'bg-danger-soft' : agent.swap_pct >= 60 ? 'bg-warning-soft' : 'bg-success-soft'"
             :style="{ width: Math.min(agent.swap_pct, 100) + '%' }"
           ></div>
           <span class="relative z-10 flex gap-1 items-center text-xs text-muted-foreground"><Switch :size="14" /><span>{{ t('node.storage.swap') }}</span></span>
@@ -135,7 +135,7 @@ const netUsagePct = computed(() => {
           <div
             v-if="diskAgg.pct > 0"
             class="pointer-events-none absolute inset-y-0 left-0 rounded-sm transition-[width,background-color] duration-300 ease-out"
-            :class="diskAgg.pct >= 80 ? 'bg-red-500/28' : diskAgg.pct >= 60 ? 'bg-amber-500/22' : 'bg-emerald-500/18'"
+            :class="diskAgg.pct >= 80 ? 'bg-danger-soft' : diskAgg.pct >= 60 ? 'bg-warning-soft' : 'bg-success-soft'"
             :style="{ width: Math.min(diskAgg.pct, 100) + '%' }"
           ></div>
           <span class="relative z-10 flex gap-1 items-center text-xs text-muted-foreground"><HardDisk :size="14" /><span>{{ t('node.storage.disk') }}</span></span>
@@ -145,7 +145,7 @@ const netUsagePct = computed(() => {
     </div>
 
     <!-- 网络信息：glass 毛玻璃卡 + 横排两块 -->
-    <div class="glass group flex flex-col rounded-md border-none p-3 transition-all">
+    <div class="glass group flex flex-col p-4 transition-all">
       <h3 class="mb-2 text-xs font-medium tracking-wider text-secondary">{{ t('node.sec.network') }}</h3>
       <div class="grid grid-cols-2 gap-1">
         <!-- 总流量块（进度条铺在本块内部背景） -->
@@ -153,7 +153,7 @@ const netUsagePct = computed(() => {
           <div
             v-if="agent.monthly_quota_gb != null && netUsagePct > 0"
             class="pointer-events-none absolute inset-y-0 left-0 rounded-sm transition-[width,background-color] duration-300 ease-out"
-            :class="netUsagePct >= 80 ? 'bg-red-500/28' : netUsagePct >= 60 ? 'bg-amber-500/22' : 'bg-emerald-500/18'"
+            :class="netUsagePct >= 80 ? 'bg-danger-soft' : netUsagePct >= 60 ? 'bg-warning-soft' : 'bg-success-soft'"
             :style="{ width: Math.min(netUsagePct, 100) + '%' }"
           ></div>
           <span class="relative z-10 flex gap-1 items-center text-xs text-muted-foreground"><TransferData :size="14" /><span>{{ t('node.netTotal') }}</span></span>

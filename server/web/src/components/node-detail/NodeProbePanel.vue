@@ -131,7 +131,7 @@ const probeSeriesList = computed(() =>
         <div class="flex min-w-0 items-center gap-1.5">
           <span class="inline-block h-2 w-2 shrink-0 rounded-full" :style="{ backgroundColor: PALETTE[i % PALETTE.length] }"></span>
           <span class="truncate" :style="{ color: PALETTE[i % PALETTE.length] }">{{ target }}</span>
-          <span class="ml-auto shrink-0 font-medium tabular-nums" :class="avgProbe(points) != null ? 'text-emerald-400' : 'text-rose-400'">
+          <span class="ml-auto shrink-0 font-medium tabular-nums" :class="avgProbe(points) != null ? 'text-success' : 'text-danger'">
             {{ avgProbe(points) != null ? `${avgProbe(points)?.toFixed(1)} ms` : t('card.timeout') }}
           </span>
         </div>
