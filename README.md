@@ -146,7 +146,7 @@ sudo SP_INSTALL_SHA256=<release-notes 里的 sha256> bash diting.sh --update-scr
    ├─ Go agent       (Linux: 单文件二进制 + systemd)
    └─ Windows agent  (同一份 Go 代码, 计划任务)
              │
-             │  POST /api/report（单向；响应仅用于错误日志，从不执行）
+             │  POST /api/report（单向；仅检查状态码，不读取响应体）
              ▼
 ┌────────────────────────────────────────────────────────────┐
 │  谛听 Server（Node.js 26，监听 :8081，建议由反代暴露）       │
