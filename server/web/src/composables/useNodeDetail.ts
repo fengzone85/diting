@@ -125,18 +125,18 @@ export function useNodeDetail({ agentId, agent }: NodeDetailOptions) {
     error.value = null;
     const id = agentId.value;
     try {
-      // 图表数据按当前 chartRange 拉取；写入组件内 sparkRows，不用全局 state.sparklines。
-      await loadSpark(chartRange.value);
-      // 磁盘耗尽预测固定用 30d 长窗口，避免短窗口噪声导致 ETA 剧烈抖动。
-      // 切 range 时不重拉这份。
-      const sl30 = await publicApi.sparklines(id, '30d');
+      // 性能优化 1.7：独立请求并行加载（Promise.all），
+      // 总耗时 = 最慢一个（而非累加）。
+      // probes 走 loadProbes 保留 probesSeq 竞态保护。
+      const [sl, sl30, , oh] = await Promise.all([
+        publicApi.sparklines(id, chartRange.value === 'realtime' ? '1h' : chartRange.value),
+        publicApi.sparklines(id, '30d'),
+        loadProbes(currentRange.value),
+        publicApi.onlineHistory(id, 30).catch(() => null),
+      ]);
       if (!alive || id !== agentId.value) return;
+      sparkRows.value = sl?.[id] || [];
       sparkRows30d.value = sl30?.[id] || [];
-      // 对齐参考面板：初始拉当前 range，后端按 max_points 降采样返回。
-      await loadProbes(currentRange.value);
-      // 在线时段独立于图表 range（固定 30 天）；失败不阻断整页
-      const oh = await publicApi.onlineHistory(id, 30).catch(() => null);
-      if (!alive || id !== agentId.value) return;
       online.value = oh;
     } catch (e) {
       if (!alive || id !== agentId.value) return;

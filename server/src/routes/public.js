@@ -20,6 +20,13 @@ const {
 
 const router = express.Router();
 
+// 性能优化：所有公开 API 响应加 Cache-Control: no-store，
+// 防止 CF/浏览器缓存动态数据（参考 Komari 的 noStoreAPIResponses 中间件）。
+router.use((req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+});
+
 // ---- Public（游客）视图：无需登录，受 ui_settings.public_enabled 控制 ----
 // 返回脱敏概览（仅总数/在线/离线/分组），不含任何敏感指标均值。
 router.get('/public/overview', (req, res) => {

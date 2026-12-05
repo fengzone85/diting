@@ -31,6 +31,10 @@ try { fs.chmodSync(DB_PATH, 0o600); } catch { /* 某些挂载文件系统不支�
 try { db.pragma('auto_vacuum = INCREMENTAL'); } catch (e) {
   console.warn('[db] auto_vacuum 设置失败（不影响读写）:', e.message);
 }
+// 性能优化 1.6：SQLite 调优（借鉴 monitor-probe）
+try { db.pragma('cache_size = -8192'); } catch { /* 8MB 页缓存 */ }
+try { db.pragma('journal_size_limit = 1048576'); } catch { /* WAL 上限 1MB */ }
+try { db.pragma('mmap_size = 268435456'); } catch { /* 256MB 内存映射 */ }
 
 runMigrations(db);
 

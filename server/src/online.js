@@ -34,9 +34,27 @@ function buildCtx() {
   };
 }
 
-/** 某节点的生效阈值（节点 > 分组 > 全局）。 */
+/**
+ * 某节点的生效阈值（节点 > 分组 > 全局）。
+ * 性能优化 1.3：阈值自适应——至少为观测上报间隔的 2 倍，
+ * 防止自适应慢档（60s 间隔）+ 默认阈值（60s）= 容错 1 次导致掉线频繁。
+ * 参考 monitor-probe（4x 容错）、哪吒（1.5x），diting 目标 2x+。
+ */
 function thresholdsFor(a, ctx) {
-  return alerts.resolveAgentThresholds(a, ctx);
+  const t = alerts.resolveAgentThresholds(a, ctx);
+  // 自适应：阈值至少为观测上报间隔的 2 倍
+  if (a && a.id) {
+    try {
+      const observedSec = db.observedIntervalSec(a.id);
+      if (observedSec && observedSec > 0) {
+        const adaptiveMin = observedSec * 2;
+        if (t.offlineSec < adaptiveMin) {
+          t.offlineSec = adaptiveMin;
+        }
+      }
+    } catch { /* 观测间隔不可用时保持原阈值 */ }
+  }
+  return t;
 }
 
 /**

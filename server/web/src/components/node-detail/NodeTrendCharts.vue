@@ -1,8 +1,10 @@
 <script setup lang="ts">
 // 六图区：时间范围切换 + CPU/内存/磁盘IO/负载(进程)/温度/swap。
 import { computed, markRaw } from 'vue';
-import ChartLatency from '../ChartLatency.vue';
-import ChartLatencyDual from '../ChartLatencyDual.vue';
+import { defineAsyncComponent } from 'vue';
+// 性能优化 1.8：echarts 懒加载（534KB 从首屏移到按需加载）
+const ChartLatency = defineAsyncComponent(() => import('../ChartLatency.vue'));
+const ChartLatencyDual = defineAsyncComponent(() => import('../ChartLatencyDual.vue'));
 import { Cpu, Memory, HardDisk, DashboardOne, Thermometer, Switch } from '../icons';
 import { t } from '../../composables/useI18n';
 import { CHART_RANGES } from '../../composables/useNodeDetail';

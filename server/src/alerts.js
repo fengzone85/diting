@@ -26,6 +26,9 @@ const CERT_WARN_DAYS = Math.max(0, Math.floor(Number(process.env.CERT_WARN_DAYS)
 // 内存态离线起点：agent_id -> 首次观测到离线的时刻。
 // 进程重启后为空——回退取持久化在线时段的 ended_at（REL-08，见 checkAgent 恢复分支）。
 const OFFLINE_SINCE = new Map();
+// 性能优化 1.4：停机告警延迟触发（5 分钟容错），
+// 防止网络抖动导致频繁误报。恢复通知不受延迟影响。
+const DOWN_ALERT_SENT = new Set(); // 已发过告警的节点（避免重复发）
 // 恢复通知「已处理」标记（REL-07/08）：上线通知已投递成功或被宽限期抑制。
 // 防止回退路径在成功后每轮重发；新离线段开始时重新置位。只需内存态：重启后
 // cleanupOnlineSessions 会把当前在线段关闭到 last_seen，回退时长≈0 被宽限期天然抑制。
@@ -129,14 +132,25 @@ function checkAgent(a, now, cfg, ctx) {
       if (!OFFLINE_SINCE.has(a.id)) OFFLINE_SINCE.set(a.id, now);
       // 新离线段开始：恢复通知重新置位（上一段恢复无论发没发过都作废）
       RECOVERY_HANDLED.delete(a.id);
+      // 性能优化 1.4：停机告警延迟 5 分钟触发，防网络抖动误报。
+      // 以 last_seen 为基准（agent 实际离线时间），不是首次发现时间——
+      // 否则长时离线后服务重启会把「已离线 1 小时」误判为「刚发现，等 5 分钟」。
+      const downSec = (now - a.last_seen) / 1000;
+      if (downSec < 300) {
+        // 还没到 5 分钟，暂不告警（UI 仍显示离线状态）
+        return null;
+      }
+      if (DOWN_ALERT_SENT.has(a.id)) return null; // 已发过，等恢复后再重置
       const st = db.getAlertState(a.id, 'offline');
       if (!st || now - st.last_sent > c.cooldown * 1000) {
-        return sendAlertGuarded(a.id, 'offline', `[监控] ${a.name} 离线`, `客户端 ${a.name}(${a.id}) 已超过 ${c.offlineSec}s 未上报，可能已宕机或断网。`, a.name);
+        DOWN_ALERT_SENT.add(a.id);
+        return sendAlertGuarded(a.id, 'offline', `[监控] ${a.name} 停机`, `客户端 ${a.name}(${a.id}) 已停机 ${Math.round(downSec / 60)} 分钟（超过 5 分钟容错），请检查。`, a.name);
       }
       return null;
     }
     // recovered -> allow future offline alerts
     db.clearAlertState(a.id, 'offline');
+    DOWN_ALERT_SENT.delete(a.id); // 恢复后重置，下次停机可再告警
     const jobs = [];
     // 上线通知（S1/F1）：离线时长 ≥ 宽限期才发，防抖动刷屏；不受 muted 压制。
     // REL-07：投递成功才标记「已处理」；失败保留离线起点、下一轮 check 重试，

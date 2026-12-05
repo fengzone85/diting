@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // 网络质量：延迟范围切换 + 探测目标精简卡（hover 展开完整统计）+ 多目标延迟图。
 import { computed } from 'vue';
-import ChartLatencyMulti from '../ChartLatencyMulti.vue';
+import { defineAsyncComponent } from 'vue';
+// 性能优化 1.8：echarts 懒加载
+const ChartLatencyMulti = defineAsyncComponent(() => import('../ChartLatencyMulti.vue'));
 import { t } from '../../composables/useI18n';
 import { RANGES } from '../../composables/useNodeDetail';
 import { formatNumber } from '../../utils/format';
