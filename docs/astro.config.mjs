@@ -19,9 +19,13 @@ export default defineConfig({
         alt: '谛听 DiTing',
       },
       favicon: '/favicon.ico',
-      social: [
-        { icon: 'github', label: 'GitHub', href: 'https://github.com/fengzone85/diting' },
-      ],
+      // Starlight 0.43 把 social 从「数组 of {icon,label,href}」改成 record
+      // （z.record(社交平台枚举, url)），旧写法会让 astro build 在 config 阶段直接失败：
+      // `social: Expected type "object", received "array"`。
+      // 该配置写于 Starlight 早期版本，0fc78e1 升级依赖时未同步，文档站构建自此损坏。
+      social: {
+        github: 'https://github.com/fengzone85/diting',
+      },
       lastUpdated: true,
       customCss: ['./src/styles/custom.css'],
       sidebar: [

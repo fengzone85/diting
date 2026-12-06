@@ -437,6 +437,7 @@ GET /api/admin/agent-distribution/:pkg_id/download?t=<one_time_token>
 | GET | `/api/public/agents/sparklines` | 公开 Sparkline |
 | GET | `/api/public/agents/:id/probes` | 公开延迟历史；`?availability=1` 附可用率与证书元信息 |
 | GET | `/api/public/agents/:id/online-history` | 公开在线时段历史（详情页在线率卡；`?days=30`） |
+| GET | `/api/public/agents/:id/disk-trend` | 公开磁盘趋势（详情页耗尽预测专用；`?days=30&max_points=60`） |
 | GET | `/api/public/meta` | 站点元信息（logo / 标题） |
 | GET | `/api/public/themes` | 可用主题列表 |
 | GET | `/api/public/visitor` | 访客 IP / UA（公开页访客计数） |
@@ -482,6 +483,26 @@ GET /api/admin/agent-distribution/:pkg_id/download?t=<one_time_token>
 - `outages` 只列窗口内的缺口；`ended_at=null` 表示当前仍离线，`duration_sec` 随时间增长。
 - `uptime_pct` 的分母从窗口内第一条 session 起算，避免把功能上线前/新节点没数据的时间算成停机；窗口内无 session 时为 `null`。
 - 在线时段由 `alerts` 的在线判定派生（不改 agent 协议），保留期与 `RETENTION_DAYS` 一致。
+
+`/api/public/agents/:id/disk-trend`（磁盘耗尽预测专用）返回：
+
+```json
+{
+  "agent_id": "agt_xxx",
+  "since": 1730000000000,
+  "days": 30,
+  "points": 60,
+  "rows": [{ "ts": 1730000000000, "disk_used": 9341812736, "disk_total": 5e10 }]
+}
+```
+
+- 只回 `disk_used` / `disk_total` 两列 + 按 `max_points`（默认 60、上限 300）降采样。
+  详情页的耗尽预测是**首末两点线性外推**，不需要 Sparkline 的其余十余列 ——
+  用本端点替代 `sparklines?range=30d` 可把 30 天窗口的传输量从约 251 KB 降到约 4 KB。
+- **首末点保持精确**（服务端用明细行覆盖桶加权均值）：外推斜率依赖这两点，
+  桶平均值会改变预计耗尽天数。降采样只影响中间点。
+- `days` 上限 30（预测基线固定 30 天，窗口过短时磁盘用量在一日内几乎不变、无法外推）。
+- `rows` 中缺样本的桶会省略对应字段（不是补 0）；`points < 2` 时前端显示「增长平稳」而非报错。
 
 ## 第三方主题兼容层
 
