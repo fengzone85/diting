@@ -602,8 +602,12 @@ const announcement = computed(() => {
         <p class="whitespace-pre-line text-xs leading-relaxed text-secondary">{{ announcement.content }}</p>
       </div>
 
-      <!-- 总览卡片：列数随卡片数量自适应（合并卡片后不再固定 6 列留空格） -->
-      <div class="mb-4 grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3 sm:gap-4">
+      <!-- 总览卡片：列数随卡片数量自适应（合并卡片后不再固定 6 列留空格）。
+           2026-12-06 固定行高 6.125rem（98px）：grid 默认 align-items: stretch 只让
+           **同一行**等高，跨行仍会错位（实测 7 张 92px、3 张 98px —— 后者含「月度费用」
+           这类数值换行成 48px 的卡）。取 98px 而非方案初稿的 92px：必须容纳最高的那张，
+           否则「月度费用」的换行数值会被裁。 -->
+      <div class="mb-4 grid auto-rows-[6.125rem] grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3 sm:gap-4">
         <StatCard
           v-for="(c, i) in overviewCards.items"
           :key="i"
