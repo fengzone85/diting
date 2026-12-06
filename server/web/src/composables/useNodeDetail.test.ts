@@ -5,6 +5,10 @@ import { createApp, computed, defineComponent, ref, type Ref } from 'vue';
 
 const apiMock = vi.hoisted(() => ({
   sparklines: vi.fn(),
+  // 2026-12-06：磁盘耗尽预测的 30d 基线改走专用端点（只回 disk_used/disk_total 两列），
+  // 不再复用 sparklines('30d')。mock 必须同步补上，否则 load() 里会抛
+  // 「diskTrend is not a function」，整页数据都写不进来（probes/sparkRows 全为空）。
+  diskTrend: vi.fn(),
   probesDetailed: vi.fn(),
   onlineHistory: vi.fn(),
 }));
@@ -65,11 +69,14 @@ const avStub: ProbeAvailability = {
 describe('useNodeDetail', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    apiMock.sparklines.mockImplementation((id: string, range?: string) =>
-      Promise.resolve(range === '30d'
-        ? { [id]: [{ ts: 2, disk_used: 5, disk_total: 10 }] }
-        : { [id]: [{ ts: 1, cpu: 10 }] })
+    apiMock.sparklines.mockImplementation((id: string) =>
+      Promise.resolve({ [id]: [{ ts: 1, cpu: 10 }] })
     );
+    // 30d 磁盘基线：新端点返回 { rows: [...] }（不再是 sparklines 的 { [id]: [...] }）
+    apiMock.diskTrend.mockResolvedValue({
+      agent_id: 'a1', since: 0, days: 30, points: 1,
+      rows: [{ ts: 2, disk_used: 5, disk_total: 10 }],
+    });
     apiMock.probesDetailed.mockResolvedValue({ series: seriesA, availability: { 'a.example': avStub } });
     apiMock.onlineHistory.mockResolvedValue(onlineStub);
   });
@@ -85,7 +92,8 @@ describe('useNodeDetail', () => {
     await flush();
 
     expect(apiMock.sparklines).toHaveBeenCalledWith('a1', '1h');
-    expect(apiMock.sparklines).toHaveBeenCalledWith('a1', '30d');
+    // 30d 基线走专用端点（只回两列 + 降采样），不再走 sparklines
+    expect(apiMock.diskTrend).toHaveBeenCalledWith('a1', 30);
     expect(apiMock.probesDetailed).toHaveBeenCalledWith('a1', '1h', 600, undefined);
     expect(apiMock.onlineHistory).toHaveBeenCalledWith('a1', 30);
     expect(panel.sparkRows30d.value).toHaveLength(1);
@@ -105,7 +113,7 @@ describe('useNodeDetail', () => {
     await flush();
 
     expect(apiMock.onlineHistory).toHaveBeenLastCalledWith('a2', 30);
-    expect(apiMock.sparklines).toHaveBeenCalledWith('a2', '30d');
+    expect(apiMock.diskTrend).toHaveBeenLastCalledWith('a2', 30);
     expect(panel.online.value?.uptime_pct).toBe(99);
     expect(panel.error.value).toBeNull();
   });

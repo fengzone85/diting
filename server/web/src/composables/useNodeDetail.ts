@@ -124,6 +124,9 @@ export function useNodeDetail({ agentId, agent }: NodeDetailOptions) {
     loading.value = true;
     error.value = null;
     const id = agentId.value;
+    // 记录发起时的 realtime 序号：飞行期间若被 stopRealtime 打断（切 range / 切节点 /
+    // 卸载都会自增 rtSeq），回来后据此判定不得复活轮询（见下方 realtime 分支）。
+    const seqAtLoad = rtSeq;
     try {
       // 性能优化 1.7：独立请求并行加载（Promise.all），
       // 总耗时 = 最慢一个（而非累加）。
@@ -146,6 +149,10 @@ export function useNodeDetail({ agentId, agent }: NodeDetailOptions) {
       // 于是首次进入详情页 rtRows 恒为空：六张图只剩坐标轴、没有数据线（切到 4h/1d/… 才正常）。
       // 这里复用 Promise.all 已取回的 1h 数据垫底，不再额外发一次请求。
       if (chartRange.value === 'realtime') {
+        // 请求飞行期间若外部调过 stopRealtime（切 range / 切节点 / 卸载），rtSeq 已自增，
+        // 此时**不得**复活轮询 —— 否则会出现「切走后又被拉回真实时」的历史事故
+        //（useNodeDetail.test.ts「实时启动请求未返回时被 stopRealtime 停止」覆盖此点）。
+        if (seqAtLoad !== rtSeq) return;
         stopRealtime();
         rtRows.value = (sl?.[id] || []).slice(-40);
         appendRealtime();
