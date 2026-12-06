@@ -16,15 +16,20 @@ vi.mock('../services/publicApi', () => ({ publicApi: apiMock }));
 
 type Meta = Record<string, unknown>;
 
-async function load(meta: Meta | null, opts: { theme?: 'light' | 'dark' | 'auto'; search?: string } = {}) {
+async function load(
+  meta: Meta | null,
+  opts: { theme?: 'light' | 'dark' | 'auto'; search?: string; palette?: string } = {},
+) {
   vi.resetModules();
   localStorage.clear();
   document.documentElement.removeAttribute('data-theme');
   document.documentElement.removeAttribute('data-glass');
+  document.documentElement.removeAttribute('data-palette');
   document.documentElement.removeAttribute('data-color-vision');
   document.documentElement.removeAttribute('style');
   document.body.innerHTML = '';
   if (opts.theme) localStorage.setItem('diting-theme', opts.theme);
+  if (opts.palette) localStorage.setItem('diting-palette', opts.palette);
   window.history.replaceState({}, '', opts.search ? `/?${opts.search}` : '/');
   const { state } = await import('./useApp');
   if (meta) state.meta = meta as never;
@@ -83,6 +88,34 @@ describe('useTheme 行为面', () => {
     theme.value = 'auto';
     await nextTick();
     expect(root().hasAttribute('data-theme')).toBe(false);
+  });
+
+  it('配色解析：用户配色覆盖颜色，data-glass 始终跟站点', async () => {
+    const { useTheme } = await load({ glass_preset: 'midnight' }, { theme: 'dark' });
+    expect(root().getAttribute('data-palette')).toBe('midnight');
+    expect(root().getAttribute('data-glass')).toBe('midnight');
+
+    useTheme().setPalette('soft');
+    expect(root().getAttribute('data-palette')).toBe('soft');
+    expect(root().getAttribute('data-glass')).toBe('midnight');
+    expect(localStorage.getItem('diting-palette')).toBe('soft');
+
+    useTheme().setPalette(null);
+    expect(root().getAttribute('data-palette')).toBe('midnight');
+    expect(localStorage.getItem('diting-palette')).toBeNull();
+  });
+
+  it('配色解析：站点 custom 的配色回退 emerald，玻璃保持 custom', async () => {
+    await load({ glass_preset: 'custom', glass_custom: { dark: ['#1', '1', '1px', '#2', '#3'] } }, { theme: 'dark' });
+    expect(root().getAttribute('data-palette')).toBe('emerald');
+    expect(root().getAttribute('data-glass')).toBe('custom');
+    expect(root().style.getPropertyValue('--glass-tint')).toBe('#1');
+  });
+
+  it('配色解析：非法站点/本地值回退 emerald', async () => {
+    await load({ glass_preset: 'ocean' }, { palette: 'neon' });
+    expect(root().getAttribute('data-palette')).toBe('emerald');
+    expect(root().getAttribute('data-glass')).toBe('emerald');
   });
 
   it('玻璃配色：默认预设 emerald；custom 按主题写 5 变量；配色不足 5 项不落变量', async () => {
@@ -176,9 +209,9 @@ describe('useTheme 行为面', () => {
   });
 
   it('meta 晚到走 loadMeta 异步应用；state.meta 变化触发重绘', async () => {
-    apiMock.meta.mockResolvedValue({ glass_preset: 'ocean' });
+    apiMock.meta.mockResolvedValue({ glass_preset: 'midnight' });
     const { theme } = await load(null);
-    await vi.waitFor(() => expect(root().getAttribute('data-glass')).toBe('ocean'));
+    await vi.waitFor(() => expect(root().getAttribute('data-glass')).toBe('midnight'));
 
     const { state } = await import('./useApp');
     state.meta = { color_vision: 'tritanopia' } as never;

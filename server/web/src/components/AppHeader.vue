@@ -3,11 +3,11 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 import { Logout } from './icons';
 import { useI18n } from '../composables/useI18n';
-import { useTheme } from '../composables/useTheme';
+import { useTheme, type PaletteId } from '../composables/useTheme';
 import type { PublicMeta } from '../services/types';
 
 const { t, locale, setLocale } = useI18n();
-const { theme, set: setTheme } = useTheme();
+const { theme, palettePreference, resolvedPalette, set: setTheme, setPalette } = useTheme();
 
 const props = withDefaults(defineProps<{
   meta?: PublicMeta | null;
@@ -59,6 +59,23 @@ const pickTheme = (mode: 'auto' | 'light' | 'dark') => {
   themeMenu.value = false;
 };
 
+const paletteOptions = computed<Array<{ id: PaletteId; label: string; color: string }>>(() => [
+  { id: 'emerald', label: t('theme.palette.emerald'), color: '#3ccf91' },
+  { id: 'soft', label: t('theme.palette.soft'), color: '#5eead4' },
+  { id: 'high-contrast', label: t('theme.palette.highContrast'), color: '#22c55e' },
+  { id: 'midnight', label: t('theme.palette.midnight'), color: '#6d8bff' },
+]);
+
+function paletteLabel(id: PaletteId) {
+  return paletteOptions.value.find((option) => option.id === id)?.label || id;
+}
+
+const resolvedPaletteLabel = computed(() => paletteLabel(resolvedPalette.value));
+
+function pickPalette(palette: PaletteId | null) {
+  setPalette(palette);
+}
+
 async function switchLang() {
   await setLocale(locale.value === 'zh-CN' ? 'en-US' : 'zh-CN');
 }
@@ -104,7 +121,7 @@ const themeIcon = computed(() => {
           >
             {{ themeIcon }}
           </button>
-          <div v-if="themeMenu" class="absolute right-0 z-50 mt-1 w-32 rounded-lg border border-divider bg-surface p-1 shadow-xl" @click.stop>
+          <div v-if="themeMenu" class="absolute right-0 z-50 mt-1 w-60 rounded-lg border border-divider bg-surface p-1 shadow-xl" @click.stop>
             <button
               v-for="opt in themeOptions"
               :key="opt.id"
@@ -114,6 +131,40 @@ const themeIcon = computed(() => {
             >
               {{ opt.label }}
             </button>
+
+            <div class="my-1 border-t border-divider"></div>
+            <div class="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+              {{ t('theme.palette.title') }}
+            </div>
+            <div class="grid grid-cols-5 gap-1.5 px-1 py-1">
+              <button
+                type="button"
+                class="flex h-7 items-center justify-center rounded-full border bg-[var(--bg-primary)]"
+                :class="palettePreference === null ? 'border-accent ring-2 ring-accent/30' : 'border-divider'"
+                :title="`${t('theme.palette.followSite')} · ${resolvedPaletteLabel}`"
+                :aria-label="`${t('theme.palette.followSite')} · ${resolvedPaletteLabel}`"
+                :aria-pressed="palettePreference === null"
+                @click.stop="pickPalette(null)"
+              >
+                <span class="h-3.5 w-3.5 rounded-full border border-divider"></span>
+              </button>
+              <button
+                v-for="opt in paletteOptions"
+                :key="opt.id"
+                type="button"
+                class="flex h-7 items-center justify-center rounded-full border"
+                :class="palettePreference === opt.id ? 'border-accent ring-2 ring-accent/30' : 'border-divider'"
+                :title="opt.label"
+                :aria-label="opt.label"
+                :aria-pressed="palettePreference === opt.id"
+                @click.stop="pickPalette(opt.id)"
+              >
+                <span class="h-3.5 w-3.5 rounded-full border border-white/40" :style="{ backgroundColor: opt.color }"></span>
+              </button>
+            </div>
+            <div class="px-3 pb-1 text-[10px] text-muted">
+              {{ palettePreference ? paletteLabel(palettePreference) : `${t('theme.palette.followSite')} · ${resolvedPaletteLabel}` }}
+            </div>
           </div>
         </div>
 

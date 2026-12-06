@@ -5,6 +5,7 @@ import { defineAsyncComponent } from 'vue';
 // 性能优化 1.8：echarts 懒加载
 const ChartLatencyMulti = defineAsyncComponent(() => import('../ChartLatencyMulti.vue'));
 import { t } from '../../composables/useI18n';
+import { getChartPalette, useChartTheme } from '../../composables/useChartTheme';
 import { RANGES } from '../../composables/useNodeDetail';
 import { formatNumber } from '../../utils/format';
 import type { ProbeAvailability, Probes, ProbePoint, ChartPoint } from '../../services/types';
@@ -90,12 +91,20 @@ function probeSeries(points: ProbePoint[]): ChartPoint[] {
     .sort((a, b) => a.t - b.t);
 }
 
-const PALETTE = ['#f472b6', '#38bdf8', '#a78bfa', '#34d399', '#fbbf24', '#fb7185'];
+const { palette: chartPalette } = useChartTheme();
+const palette = computed(() => {
+  void chartPalette.value;
+  return getChartPalette();
+});
+
+function paletteColor(index: number) {
+  return palette.value[index % palette.value.length] || '#38bdf8';
+}
 
 const probeSeriesList = computed(() =>
   Object.entries(props.probes).map(([target, points], i) => ({
     name: target,
-    color: PALETTE[i % PALETTE.length],
+    color: paletteColor(i),
     data: probeSeries(points),
   }))
 );
@@ -129,8 +138,8 @@ const probeSeriesList = computed(() =>
         tabindex="0"
       >
         <div class="flex min-w-0 items-center gap-1.5">
-          <span class="inline-block h-2 w-2 shrink-0 rounded-full" :style="{ backgroundColor: PALETTE[i % PALETTE.length] }"></span>
-          <span class="truncate" :style="{ color: PALETTE[i % PALETTE.length] }">{{ target }}</span>
+          <span class="inline-block h-2 w-2 shrink-0 rounded-full" :style="{ backgroundColor: paletteColor(i) }"></span>
+          <span class="truncate" :style="{ color: paletteColor(i) }">{{ target }}</span>
           <span class="ml-auto shrink-0 font-medium tabular-nums" :class="avgProbe(points) != null ? 'text-success' : 'text-danger'">
             {{ avgProbe(points) != null ? `${avgProbe(points)?.toFixed(1)} ms` : t('card.timeout') }}
           </span>
@@ -142,7 +151,7 @@ const probeSeriesList = computed(() =>
           style="background: rgba(15, 23, 42, 0.96); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.28);"
         >
           <div class="mb-1.5 flex items-center gap-1.5 border-b border-slate-600/50 pb-1.5">
-            <span class="inline-block h-2 w-2 rounded-full" :style="{ backgroundColor: PALETTE[i % PALETTE.length] }"></span>
+            <span class="inline-block h-2 w-2 rounded-full" :style="{ backgroundColor: paletteColor(i) }"></span>
             <span class="font-medium" style="color: #f8fafc;">{{ target }}</span>
           </div>
           <div class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">

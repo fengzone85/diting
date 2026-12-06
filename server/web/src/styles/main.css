@@ -178,71 +178,63 @@
 [data-theme="light"] .card-meta, [data-theme="light"] .card-note, [data-theme="light"] .uptime { color: #475569 !important; }
 [data-theme="light"] .card-top h3 { color: #0f172a !important; }
 
-/* 亮色下：把暗色专用的 slate-/sky- 工具类整体提亮，避免灰字/灰边/暗底看不清 */
-[data-theme="light"] [class*="text-slate-400"] { color: #475569 !important; }
-[data-theme="light"] [class*="text-slate-500"] { color: #475569 !important; }
-[data-theme="light"] [class*="text-slate-300"] { color: var(--text-primary) !important; }
-[data-theme="light"] [class*="text-slate-200"] { color: #1e293b !important; }
-[data-theme="light"] [class*="border-slate-700"] { border-color: rgb(100 116 139 / 0.30) !important; }
-[data-theme="light"] [class*="border-slate-600"] { border-color: rgb(100 116 139 / 0.35) !important; }
-[data-theme="light"] [class*="bg-slate-900"] { background-color: rgb(15 23 42 / 0.06) !important; }
-/* 亮色下 slate-800/700/600 也要一起提亮：后台的「平均 CPU Top3」「离线节点」等内部区块
-   用的是 bg-slate-800/40、按钮用 bg-slate-700 / hover:bg-slate-800，未覆盖时会在浅色卡片里
-   出现一块块深灰，看起来与整体底色不一致。 */
-[data-theme="light"] [class*="bg-slate-800"] { background-color: rgb(15 23 42 / 0.05) !important; }
-[data-theme="light"] [class*="bg-slate-700"] { background-color: rgb(15 23 42 / 0.08) !important; }
-[data-theme="light"] [class*="bg-slate-600"] { background-color: rgb(15 23 42 / 0.10) !important; }
+/* 亮色下：把暗色专用的 slate-/sky- 工具类整体提亮。
+   现在统一走 palette token，避免四套预设被硬编码色压回旧观感。 */
+[data-theme="light"] [class*="text-slate-400"],
+[data-theme="light"] [class*="text-slate-500"] { color: var(--text-secondary) !important; }
+[data-theme="light"] [class*="text-slate-300"],
+[data-theme="light"] [class*="text-slate-200"],
+[data-theme="light"] [class*="text-slate-100"] { color: var(--text-primary) !important; }
+[data-theme="light"] [class*="text-slate-600"],
+[data-theme="light"] [class*="text-slate-700"] { color: var(--text-primary) !important; }
+[data-theme="light"] [class*="border-slate-700"],
+[data-theme="light"] [class*="border-slate-600"],
+[data-theme="light"] [class*="border-slate-800"] { border-color: color-mix(in srgb, var(--text-secondary) 30%, transparent) !important; }
+[data-theme="light"] [class*="bg-slate-900"] { background-color: color-mix(in srgb, var(--text-primary) 6%, transparent) !important; }
+[data-theme="light"] [class*="bg-slate-800"] { background-color: color-mix(in srgb, var(--text-primary) 5%, transparent) !important; }
+[data-theme="light"] [class*="bg-slate-700"] { background-color: color-mix(in srgb, var(--text-primary) 8%, transparent) !important; }
+[data-theme="light"] [class*="bg-slate-600"] { background-color: color-mix(in srgb, var(--text-primary) 10%, transparent) !important; }
+[data-theme="light"] [class*="bg-slate-500"] { background-color: color-mix(in srgb, var(--text-primary) 8%, transparent) !important; }
 [data-theme="light"] [class*="hover:bg-slate-800"]:hover,
 [data-theme="light"] [class*="hover:bg-slate-700"]:hover,
-[data-theme="light"] [class*="hover:bg-slate-600"]:hover { background-color: rgb(15 23 42 / 0.10) !important; }
-[data-theme="light"] [class*="border-slate-800"] { border-color: rgb(100 116 139 / 0.24) !important; }
-[data-theme="light"] [class*="text-slate-100"] { color: var(--text-primary) !important; }
-[data-theme="light"] [class*="text-slate-600"] { color: #334155 !important; }
-[data-theme="light"] [class*="text-slate-700"] { color: #1f2937 !important; }
-[data-theme="light"] [class*="text-sky-300"] { color: #0284c7 !important; }
-[data-theme="light"] [class*="bg-sky-500"] { background-color: rgb(2 132 199 / 0.15) !important; }
-[data-theme="light"] [class*="border-sky-500"] { border-color: #0284c7 !important; }
+[data-theme="light"] [class*="hover:bg-slate-600"]:hover { background-color: color-mix(in srgb, var(--text-primary) 10%, transparent) !important; }
+[data-theme="light"] [class*="text-sky-300"],
+[data-theme="light"] [class*="text-sky-400"],
+[data-theme="light"] [class*="text-sky-200"] { color: var(--info) !important; }
+[data-theme="light"] [class*="bg-sky-100"],
+[data-theme="light"] [class*="bg-sky-400"] { background-color: color-mix(in srgb, var(--accent) 14%, transparent) !important; color: var(--accent-foreground); }
 [data-theme="light"] [class*="text-white"] { color: var(--text-primary) !important; }
 [data-theme="light"] input[class*="bg-slate-900"] { color: var(--text-primary) !important; }
 [data-theme="light"] .text-muted-foreground { color: var(--text-secondary) !important; }
 [data-theme="light"] [class*="text-content/60"] { color: var(--text-secondary) !important; }
-[data-theme="light"] [class*="bg-slate-500"] { background-color: rgb(100 116 139 / 0.08) !important; }
-/* 亮色下：存储卡/网络卡的分级进度条再淡一点，避免在白底上太抢眼 */
-[data-theme="light"] [class*="bg-emerald-500/18"] { background-color: rgb(16 185 129 / 0.12) !important; }
-[data-theme="light"] [class*="bg-amber-500/22"] { background-color: rgb(245 158 11 / 0.15) !important; }
-[data-theme="light"] [class*="bg-red-500/28"] { background-color: rgb(239 68 68 / 0.18) !important; }
-[data-theme="light"] [class*="bg-gray-400"] { background-color: rgb(148 163 184 / 0.45) !important; }
-[data-theme="light"] [class*="bg-emerald-100"] { background-color: rgb(16 185 129 / 0.14) !important; color: #047857 !important; }
-[data-theme="light"] [class*="bg-amber-100"] { background-color: rgb(245 158 11 / 0.16) !important; color: #b45309 !important; }
-[data-theme="light"] [class*="bg-sky-100"] { background-color: rgb(14 165 233 / 0.14) !important; color: #0369a1 !important; }
-[data-theme="light"] [class*="bg-indigo-100"] { background-color: rgb(99 102 241 / 0.14) !important; color: #4338ca !important; }
-/* 亮色下：状态 badge / 强调文字用的 -300/-400/15 暗色类，整体加深为可读深色 */
-[data-theme="light"] [class*="text-emerald-300"] { color: #047857 !important; }
-[data-theme="light"] [class*="text-amber-300"] { color: #b45309 !important; }
-[data-theme="light"] [class*="text-rose-300"] { color: #be123c !important; }
-/* 亮色下 -400 系强调色（后台图标按钮/数值常用）对比度不足，统一加深一档 */
-[data-theme="light"] [class*="text-sky-400"] { color: #0369a1 !important; }
-[data-theme="light"] [class*="text-emerald-400"] { color: #047857 !important; }
-[data-theme="light"] [class*="text-amber-400"] { color: #b45309 !important; }
+[data-theme="light"] [class*="bg-gray-400"] { background-color: color-mix(in srgb, var(--text-muted) 45%, transparent) !important; }
+[data-theme="light"] [class*="bg-emerald-500/18"] { background-color: color-mix(in srgb, var(--success) 12%, transparent) !important; }
+[data-theme="light"] [class*="bg-amber-500/22"] { background-color: color-mix(in srgb, var(--warning) 15%, transparent) !important; }
+[data-theme="light"] [class*="bg-red-500/28"] { background-color: color-mix(in srgb, var(--danger) 18%, transparent) !important; }
+[data-theme="light"] [class*="bg-emerald-100"] { background-color: color-mix(in srgb, var(--success) 14%, transparent) !important; color: var(--success) !important; }
+[data-theme="light"] [class*="bg-amber-100"] { background-color: color-mix(in srgb, var(--warning) 16%, transparent) !important; color: var(--warning) !important; }
+[data-theme="light"] [class*="bg-indigo-100"] { background-color: color-mix(in srgb, var(--info) 14%, transparent) !important; color: var(--info) !important; }
+[data-theme="light"] [class*="text-emerald-300"],
+[data-theme="light"] [class*="text-emerald-400"],
+[data-theme="light"] [class*="text-emerald-200"] { color: var(--success) !important; }
+[data-theme="light"] [class*="text-amber-300"],
+[data-theme="light"] [class*="text-amber-400"],
+[data-theme="light"] [class*="text-amber-200"] { color: var(--warning) !important; }
+[data-theme="light"] [class*="text-rose-300"],
+[data-theme="light"] [class*="text-rose-400"],
+[data-theme="light"] [class*="text-rose-200"],
+[data-theme="light"] [class*="text-red-400"],
+[data-theme="light"] [class*="text-red-200"] { color: var(--danger) !important; }
 [data-theme="light"] [class*="text-orange-300"],
 [data-theme="light"] [class*="text-orange-400"] { color: #c2410c !important; }
-[data-theme="light"] [class*="text-rose-400"],
-[data-theme="light"] [class*="text-red-400"] { color: #be123c !important; }
 [data-theme="light"] [class*="text-violet-400"],
 [data-theme="light"] [class*="text-purple-400"] { color: #6d28d9 !important; }
 [data-theme="light"] [class*="text-indigo-400"] { color: #4338ca !important; }
 [data-theme="light"] [class*="text-cyan-400"] { color: #0e7490 !important; }
-/* 亮色下 -200 系（提示块文字，如 bg-amber-500/10 上的 text-amber-200）几乎不可见 */
-[data-theme="light"] [class*="text-amber-200"] { color: #92400e !important; }
-[data-theme="light"] [class*="text-rose-200"],
-[data-theme="light"] [class*="text-red-200"] { color: #9f1239 !important; }
-[data-theme="light"] [class*="text-emerald-200"] { color: #065f46 !important; }
-[data-theme="light"] [class*="text-sky-200"] { color: #075985 !important; }
 [data-theme="light"] [class*="text-violet-200"] { color: #5b21b6 !important; }
-[data-theme="light"] [class*="bg-sky-400"] { background-color: rgb(2 132 199 / 0.14) !important; }
-[data-theme="light"] [class*="bg-emerald-400"] { background-color: rgb(16 185 129 / 0.14) !important; }
-[data-theme="light"] [class*="bg-amber-400"] { background-color: rgb(245 158 11 / 0.16) !important; }
-[data-theme="light"] [class*="bg-rose-400"] { background-color: rgb(225 29 72 / 0.14) !important; }
+[data-theme="light"] [class*="bg-emerald-400"] { background-color: color-mix(in srgb, var(--success) 14%, transparent) !important; }
+[data-theme="light"] [class*="bg-amber-400"] { background-color: color-mix(in srgb, var(--warning) 16%, transparent) !important; }
+[data-theme="light"] [class*="bg-rose-400"] { background-color: color-mix(in srgb, var(--danger) 14%, transparent) !important; }
 
 [data-theme="light"] .node-card:hover,
 [data-theme="light"] .bg-card:hover,
@@ -775,6 +767,326 @@ button.pill-card:disabled { opacity: 0.55; pointer-events: none; }
 }
 
 /* 自定义标签（meta.custom_tags）— 与简约卡/列表行同一套 sky 配色 */
-.badge-tag { color: #38bdf8; border-color: rgb(56 189 248 / 0.4); background: rgb(56 189 248 / 0.12); }
-[data-theme="light"] .badge.badge-tag { color: #0369a1 !important; border-color: rgb(2 132 199 / 0.35); background: rgb(2 132 199 / 0.1); }
+.badge-tag { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+[data-theme="light"] .badge.badge-tag { color: var(--accent) !important; border-color: color-mix(in srgb, var(--accent) 35%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+
+/* ==========================================================================
+   主题配色预设（data-palette）
+   - data-palette 只负责配色；data-glass 仍由站点预设控制玻璃质感
+   - 四套预设直接给出最终 token；--color-slate-* / --color-sky-* 用
+     color-mix 从语义 token 派生，避免维护 4×2 套完整色阶
+   ========================================================================== */
+
+:root {
+  --bg-glow-1: rgb(124 58 237 / 0.34);
+  --bg-glow-2: rgb(59 107 255 / 0.26);
+  --bg-glow-3: rgb(20 184 166 / 0.18);
+  --bg-glow-4: rgb(168 85 247 / 0.13);
+}
+
+[data-theme="light"] {
+  --bg-glow-1: rgb(167 139 250 / 0.30);
+  --bg-glow-2: rgb(244 114 182 / 0.22);
+  --bg-glow-3: rgb(103 232 249 / 0.30);
+  --bg-glow-4: rgb(199 210 254 / 0.34);
+}
+
+/* 翡翠（默认） */
+[data-palette="emerald"] {
+  --bg-primary: #0c1117;
+  --bg-secondary: rgb(10 14 22 / 0.82);
+  --bg-surface: #17231f;
+  --text-primary: #f5f7fa;
+  --text-secondary: #b6c0c9;
+  --text-muted: #7f8a95;
+  --border: rgb(255 255 255 / 0.10);
+  --border-divider: rgb(255 255 255 / 0.10);
+  --border-control: #5f6b76;
+  --accent: #3ccf91;
+  --accent-hover: #48d9a0;
+  --accent-foreground: #0c1117;
+  --info: #5eb8f0;
+  --bg-glow-1: rgb(124 58 237 / 0.34);
+  --bg-glow-2: rgb(59 107 255 / 0.26);
+  --bg-glow-3: rgb(20 184 166 / 0.18);
+  --bg-glow-4: rgb(168 85 247 / 0.13);
+  --chart-1: #f472b6;
+  --chart-2: #38bdf8;
+  --chart-3: #a78bfa;
+  --chart-4: #34d399;
+  --chart-5: #fbbf24;
+  --chart-6: #fb7185;
+}
+
+[data-theme="light"][data-palette="emerald"] {
+  --bg-primary: #eef2f5;
+  --bg-secondary: rgb(255 255 255 / 0.68);
+  --bg-surface: #e8f6ef;
+  --text-primary: #0f1b24;
+  --text-secondary: #2b3942;
+  --text-muted: #46555f;
+  --border: rgb(68 83 94 / 0.22);
+  --border-divider: rgb(68 83 94 / 0.22);
+  --border-control: #6f7c89;
+  --accent: #067a56;
+  --accent-hover: #0b8f68;
+  --accent-foreground: #ffffff;
+  --info: #0284c7;
+  --bg-glow-1: rgb(167 139 250 / 0.30);
+  --bg-glow-2: rgb(244 114 182 / 0.22);
+  --bg-glow-3: rgb(103 232 249 / 0.30);
+  --bg-glow-4: rgb(199 210 254 / 0.34);
+  --chart-1: #f472b6;
+  --chart-2: #38bdf8;
+  --chart-3: #a78bfa;
+  --chart-4: #34d399;
+  --chart-5: #fbbf24;
+  --chart-6: #fb7185;
+}
+
+/* 柔和 */
+[data-palette="soft"] {
+  --bg-primary: #0d1421;
+  --bg-secondary: rgb(13 20 33 / 0.65);
+  --bg-surface: #1b2f33;
+  --text-primary: #eef4f5;
+  --text-secondary: #aebfc2;
+  --text-muted: #8b9d9f;
+  --border: rgb(255 255 255 / 0.12);
+  --border-divider: rgb(255 255 255 / 0.12);
+  --border-control: #5f6d74;
+  --accent: #5eead4;
+  --accent-hover: #7df0dd;
+  --accent-foreground: #0d1421;
+  --info: #5eb8f0;
+  --bg-glow-1: rgb(94 234 212 / 0.18);
+  --bg-glow-2: rgb(45 212 191 / 0.14);
+  --bg-glow-3: rgb(20 184 166 / 0.10);
+  --bg-glow-4: rgb(13 148 136 / 0.08);
+  --chart-1: #f9a8d4;
+  --chart-2: #7dd3fc;
+  --chart-3: #c4b5fd;
+  --chart-4: #6ee7b7;
+  --chart-5: #fcd34d;
+  --chart-6: #fda4af;
+}
+
+[data-theme="light"][data-palette="soft"] {
+  --bg-primary: #f4f7f9;
+  --bg-secondary: rgb(255 255 255 / 0.58);
+  --bg-surface: #e6f4f1;
+  --text-primary: #17252a;
+  --text-secondary: #3c4d52;
+  --text-muted: #5b6b70;
+  --border: rgb(68 83 94 / 0.18);
+  --border-divider: rgb(68 83 94 / 0.18);
+  --border-control: #728086;
+  --accent: #0f766e;
+  --accent-hover: #0d8a80;
+  --accent-foreground: #ffffff;
+  --info: #0284c7;
+  --bg-glow-1: rgb(94 234 212 / 0.22);
+  --bg-glow-2: rgb(45 212 191 / 0.16);
+  --bg-glow-3: rgb(153 246 228 / 0.28);
+  --bg-glow-4: rgb(204 251 241 / 0.35);
+  --chart-1: #f9a8d4;
+  --chart-2: #7dd3fc;
+  --chart-3: #c4b5fd;
+  --chart-4: #6ee7b7;
+  --chart-5: #fcd34d;
+  --chart-6: #fda4af;
+}
+
+/* 高对比 */
+[data-palette="high-contrast"] {
+  --bg-primary: #05070b;
+  --bg-secondary: rgb(5 7 11 / 0.95);
+  --bg-surface: #0f2a1e;
+  --text-primary: #fafafa;
+  --text-secondary: #c7cdd4;
+  --text-muted: #8b929a;
+  --border: rgb(255 255 255 / 0.40);
+  --border-divider: rgb(255 255 255 / 0.40);
+  --border-control: #ffffff66;
+  --accent: #22c55e;
+  --accent-hover: #4ade80;
+  --accent-foreground: #05070b;
+  --info: #5eb8f0;
+  --bg-glow-1: transparent;
+  --bg-glow-2: transparent;
+  --bg-glow-3: transparent;
+  --bg-glow-4: transparent;
+  --chart-1: #ec4899;
+  --chart-2: #0ea5e9;
+  --chart-3: #8b5cf6;
+  --chart-4: #22c55e;
+  --chart-5: #f59e0b;
+  --chart-6: #ef4444;
+}
+
+[data-theme="light"][data-palette="high-contrast"] {
+  --bg-primary: #ffffff;
+  --bg-secondary: #ffffff;
+  --bg-surface: #ecfdf5;
+  --text-primary: #0a0a0a;
+  --text-secondary: #333333;
+  --text-muted: #555555;
+  --border: rgb(71 85 105 / 0.45);
+  --border-divider: rgb(71 85 105 / 0.45);
+  --border-control: #64748b;
+  --accent: #047857;
+  --accent-hover: #036b4f;
+  --accent-foreground: #ffffff;
+  --info: #0284c7;
+  --bg-glow-1: transparent;
+  --bg-glow-2: transparent;
+  --bg-glow-3: transparent;
+  --bg-glow-4: transparent;
+  --chart-1: #ec4899;
+  --chart-2: #0ea5e9;
+  --chart-3: #8b5cf6;
+  --chart-4: #22c55e;
+  --chart-5: #f59e0b;
+  --chart-6: #ef4444;
+}
+
+/* 午夜 */
+[data-palette="midnight"] {
+  --bg-primary: #060b1a;
+  --bg-secondary: rgb(6 11 26 / 0.85);
+  --bg-surface: #16224a;
+  --text-primary: #e8eeff;
+  --text-secondary: #aab8dd;
+  --text-muted: #8394bb;
+  --border: rgb(76 111 255 / 0.25);
+  --border-divider: rgb(76 111 255 / 0.25);
+  --border-control: #5a74c0;
+  --accent: #6d8bff;
+  --accent-hover: #8aa2ff;
+  --accent-foreground: #060b1a;
+  --info: #5eb8f0;
+  --bg-glow-1: rgb(109 139 255 / 0.30);
+  --bg-glow-2: rgb(59 91 219 / 0.24);
+  --bg-glow-3: rgb(56 189 248 / 0.12);
+  --bg-glow-4: rgb(99 102 241 / 0.16);
+  --chart-1: #6d8bff;
+  --chart-2: #38bdf8;
+  --chart-3: #a78bfa;
+  --chart-4: #5eead4;
+  --chart-5: #fbbf24;
+  --chart-6: #fb7185;
+}
+
+[data-theme="light"][data-palette="midnight"] {
+  --bg-primary: #e8edf7;
+  --bg-secondary: rgb(232 237 247 / 0.90);
+  --bg-surface: #dde6ff;
+  --text-primary: #0f1b33;
+  --text-secondary: #34425c;
+  --text-muted: #56637a;
+  --border: rgb(76 111 255 / 0.24);
+  --border-divider: rgb(76 111 255 / 0.24);
+  --border-control: #6478b1;
+  --accent: #3b5bdb;
+  --accent-hover: #4c6be8;
+  --accent-foreground: #ffffff;
+  --info: #0284c7;
+  --bg-glow-1: rgb(109 139 255 / 0.22);
+  --bg-glow-2: rgb(59 91 219 / 0.16);
+  --bg-glow-3: rgb(147 197 253 / 0.30);
+  --bg-glow-4: rgb(199 210 254 / 0.40);
+  --chart-1: #6d8bff;
+  --chart-2: #38bdf8;
+  --chart-3: #a78bfa;
+  --chart-4: #5eead4;
+  --chart-5: #fbbf24;
+  --chart-6: #fb7185;
+}
+
+/* Tailwind v4 色阶重映射：只覆盖实际用到的 slate / sky 档位。
+   dark：slate 从亮到暗；light：同样从亮到暗，但以 bg 为亮端。 */
+[data-palette] {
+  --color-slate-50: color-mix(in srgb, var(--text-primary) 97%, var(--bg-primary));
+  --color-slate-100: color-mix(in srgb, var(--text-primary) 92%, var(--bg-primary));
+  --color-slate-200: color-mix(in srgb, var(--text-primary) 84%, var(--bg-primary));
+  --color-slate-300: color-mix(in srgb, var(--text-primary) 72%, var(--bg-primary));
+  --color-slate-400: color-mix(in srgb, var(--text-primary) 58%, var(--bg-primary));
+  --color-slate-500: color-mix(in srgb, var(--text-primary) 44%, var(--bg-primary));
+  --color-slate-600: color-mix(in srgb, var(--text-primary) 30%, var(--bg-primary));
+  --color-slate-700: color-mix(in srgb, var(--text-primary) 20%, var(--bg-primary));
+  --color-slate-800: color-mix(in srgb, var(--text-primary) 12%, var(--bg-primary));
+  --color-slate-900: color-mix(in srgb, var(--text-primary) 7%, var(--bg-primary));
+  --color-slate-950: color-mix(in srgb, var(--text-primary) 3%, var(--bg-primary));
+  --color-sky-100: color-mix(in srgb, var(--accent) 12%, var(--bg-primary));
+  --color-sky-200: color-mix(in srgb, var(--accent) 24%, var(--bg-primary));
+  --color-sky-300: color-mix(in srgb, var(--accent) 40%, var(--bg-primary));
+  --color-sky-400: color-mix(in srgb, var(--accent) 64%, var(--bg-primary));
+  --color-sky-500: var(--accent);
+  --color-sky-600: color-mix(in srgb, var(--accent) 80%, #000);
+  --color-sky-700: color-mix(in srgb, var(--accent) 65%, #000);
+}
+
+[data-theme="light"][data-palette] {
+  --color-slate-50: color-mix(in srgb, var(--bg-primary) 97%, var(--text-primary));
+  --color-slate-100: color-mix(in srgb, var(--bg-primary) 94%, var(--text-primary));
+  --color-slate-200: color-mix(in srgb, var(--bg-primary) 86%, var(--text-primary));
+  --color-slate-300: color-mix(in srgb, var(--bg-primary) 74%, var(--text-primary));
+  --color-slate-400: color-mix(in srgb, var(--bg-primary) 60%, var(--text-primary));
+  --color-slate-500: color-mix(in srgb, var(--bg-primary) 46%, var(--text-primary));
+  --color-slate-600: color-mix(in srgb, var(--bg-primary) 32%, var(--text-primary));
+  --color-slate-700: color-mix(in srgb, var(--bg-primary) 22%, var(--text-primary));
+  --color-slate-800: color-mix(in srgb, var(--bg-primary) 14%, var(--text-primary));
+  --color-slate-900: color-mix(in srgb, var(--bg-primary) 8%, var(--text-primary));
+  --color-slate-950: color-mix(in srgb, var(--bg-primary) 4%, var(--text-primary));
+  --color-sky-100: color-mix(in srgb, var(--accent) 12%, var(--bg-primary));
+  --color-sky-200: color-mix(in srgb, var(--accent) 24%, var(--bg-primary));
+  --color-sky-300: color-mix(in srgb, var(--accent) 40%, var(--bg-primary));
+  --color-sky-400: color-mix(in srgb, var(--accent) 64%, var(--bg-primary));
+  --color-sky-500: var(--accent);
+  --color-sky-600: color-mix(in srgb, var(--accent) 80%, #000);
+  --color-sky-700: color-mix(in srgb, var(--accent) 65%, #000);
+}
+
+/* 页面背景随 palette 变化；高对比预设的 glow 为 transparent，呈现纯色底 */
+body {
+  background:
+    radial-gradient(ellipse 70% 60% at 12% 6%, var(--bg-glow-1), transparent 70%),
+    radial-gradient(ellipse 58% 52% at 90% 12%, var(--bg-glow-2), transparent 68%),
+    radial-gradient(ellipse 62% 56% at 84% 94%, var(--bg-glow-3), transparent 70%),
+    radial-gradient(ellipse 52% 46% at 6% 92%, var(--bg-glow-4), transparent 70%),
+    var(--bg-primary);
+  background-attachment: fixed;
+}
+
+[data-theme="light"] body {
+  background:
+    radial-gradient(ellipse 70% 60% at 12% 6%, var(--bg-glow-1), transparent 70%),
+    radial-gradient(ellipse 58% 52% at 90% 12%, var(--bg-glow-2), transparent 68%),
+    radial-gradient(ellipse 62% 56% at 84% 94%, var(--bg-glow-3), transparent 70%),
+    radial-gradient(ellipse 52% 46% at 6% 92%, var(--bg-glow-4), transparent 70%),
+    var(--bg-primary);
+  background-attachment: fixed;
+}
+
+/* 实心主按钮前景桥接：全站大量 bg-sky-500/600 + text-white 的按钮，
+   暗色预设下白字会压在浅主色上；统一改走 --accent-foreground。 */
+[data-palette] [class*="bg-sky-500"],
+[data-palette] [class*="bg-sky-600"] {
+  color: var(--accent-foreground) !important;
+}
+
+[data-palette] [class*="bg-sky-500"]:hover,
+[data-palette] [class*="bg-sky-600"]:hover {
+  color: var(--accent-foreground) !important;
+}
+
+/* 共享表单控件使用控件边界色；装饰性分隔线仍走 --border-divider。
+   只作用于 .field-control，避免覆盖 danger/warning 等语义边框。 */
+[data-palette] .field-control {
+  border-color: var(--border-control);
+}
+
+[data-theme="light"] [data-palette] .field-control {
+  border-color: var(--border-control) !important;
+}
 

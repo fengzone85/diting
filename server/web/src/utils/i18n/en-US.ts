@@ -308,6 +308,8 @@ export const enUS: Record<string, string> = {
   'settings.telegram': 'Telegram',
   'settings.saved': 'Saved',
   'settings.saveFailed': 'Failed to save',
+  'settings.notReady': 'Settings are not ready yet, please try again.',
+  'settings.savedPreviewPending': 'Saved; the preview will update after refresh.',
   'settings.saving': 'Saving...',
   'settings.siteUi': 'Site UI',
   'settings.siteTitle': 'Site title',
@@ -892,6 +894,12 @@ export const enUS: Record<string, string> = {
   'theme.auto': 'Auto',
   'theme.light': 'Light',
   'theme.dark': 'Dark',
+  'theme.palette.title': 'Color preset',
+  'theme.palette.followSite': 'Follow site',
+  'theme.palette.emerald': 'Emerald',
+  'theme.palette.soft': 'Soft',
+  'theme.palette.highContrast': 'High contrast',
+  'theme.palette.midnight': 'Midnight',
 
   // two-factor auth (TOTP)
   'twofa.title': 'Two-Factor Authentication (TOTP)',

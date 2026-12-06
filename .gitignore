@@ -6,6 +6,8 @@ node_modules/
 server/public/assets/
 server/public/assets-prev*/
 server/public/index.html
+# theme-boot.js 的构建副本；源文件在 server/web/public/
+server/public/theme-boot.js
 # 部署写入的版本信息（diting.sh）
 server/build_time.txt
 server/git_hash.txt

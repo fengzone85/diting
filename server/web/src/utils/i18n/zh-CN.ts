@@ -310,6 +310,8 @@ export const zhCN: Record<string, string> = {
   'settings.telegram': 'Telegram',
   'settings.saved': '保存成功',
   'settings.saveFailed': '保存失败',
+  'settings.notReady': '设置尚未加载完成，请稍后再试',
+  'settings.savedPreviewPending': '已保存；预览将在刷新页面后更新',
   'settings.saving': '保存中...',
   'settings.siteUi': '站点 UI',
   'settings.siteTitle': '站点标题',
@@ -894,6 +896,12 @@ export const zhCN: Record<string, string> = {
   'theme.auto': '跟随系统',
   'theme.light': '亮色',
   'theme.dark': '暗色',
+  'theme.palette.title': '配色预设',
+  'theme.palette.followSite': '跟随站点',
+  'theme.palette.emerald': '翡翠',
+  'theme.palette.soft': '柔和',
+  'theme.palette.highContrast': '高对比',
+  'theme.palette.midnight': '午夜',
 
   // 双因素认证（TOTP）
   'twofa.title': '双因素认证（TOTP）',
