@@ -242,25 +242,32 @@ test('traffic：缺口标记先清内存基线再落盘，估算跨明细积分�
 });
 
 test('prune：水位线保护、小时行与在线时段保留清理由门面编排', () => {
-  const a = db.createAgent({ name: 'prune-contract' });
-  db.setMetricsWatermark(T - 20 * D);
-  metric(a.id, T - 10 * D, { cpu: 1 });
-  metric(a.id, T - D, { cpu: 2 });
-  db.prune(30);
-  assert.equal(count('SELECT COUNT(*) AS n FROM metrics WHERE agent_id=?', a.id), 2);
+  // 必须锁时钟到 T：db.prune 内部用 Date.now() 算 keepCutoff / detailCutoff，
+  // 而本文件的 T 是固定时刻（2026-11-29）。不锁的话「今天」相对 T 越走越远，
+  // detailCutoff = min(now - detailDays, watermark) 会逐渐越过后面的样本 ——
+  // 实测 2026-12-06 时两条样本（T-10d / T-1d）都被删、prune 返回 2 而非 1，
+  // 与本用例名字要保护的「水位线语义」无关，纯属时间漂移。
+  withClock(T, () => {
+    const a = db.createAgent({ name: 'prune-contract' });
+    db.setMetricsWatermark(T - 20 * D);
+    metric(a.id, T - 10 * D, { cpu: 1 });
+    metric(a.id, T - D, { cpu: 2 });
+    db.prune(30);
+    assert.equal(count('SELECT COUNT(*) AS n FROM metrics WHERE agent_id=?', a.id), 2);
 
-  db.setMetricsWatermark(T - H);
-  db.db.prepare('INSERT INTO metrics_hour(agent_id,hour_ts,n) VALUES (?,?,?)').run(a.id, T - 40 * D, 1);
-  db.db.prepare('INSERT INTO metrics_hour(agent_id,hour_ts,n) VALUES (?,?,?)').run(a.id, T - D, 1);
-  db.db.prepare('INSERT INTO online_sessions(agent_id,started_at,ended_at,end_reason) VALUES (?,?,?,?)')
-    .run(a.id, T - 40 * D, T - 40 * D + 60000, 'offline');
-  db.db.prepare('INSERT INTO online_sessions(agent_id,started_at) VALUES (?,?)').run(a.id, T - 40 * D);
-  assert.equal(db.prune(30), 1);
-  assert.deepEqual(db.db.prepare('SELECT ts FROM metrics WHERE agent_id=? ORDER BY ts').all(a.id).map((row) => row.ts), [T - D]);
-  assert.deepEqual(db.db.prepare('SELECT hour_ts FROM metrics_hour WHERE agent_id=?').all(a.id).map((row) => row.hour_ts), [T - D]);
-  const sessions = db.db.prepare('SELECT ended_at FROM online_sessions WHERE agent_id=?').all(a.id);
-  assert.equal(sessions.length, 1);
-  assert.equal(sessions[0].ended_at, null);
+    db.setMetricsWatermark(T - H);
+    db.db.prepare('INSERT INTO metrics_hour(agent_id,hour_ts,n) VALUES (?,?,?)').run(a.id, T - 40 * D, 1);
+    db.db.prepare('INSERT INTO metrics_hour(agent_id,hour_ts,n) VALUES (?,?,?)').run(a.id, T - D, 1);
+    db.db.prepare('INSERT INTO online_sessions(agent_id,started_at,ended_at,end_reason) VALUES (?,?,?,?)')
+      .run(a.id, T - 40 * D, T - 40 * D + 60000, 'offline');
+    db.db.prepare('INSERT INTO online_sessions(agent_id,started_at) VALUES (?,?)').run(a.id, T - 40 * D);
+    assert.equal(db.prune(30), 1);
+    assert.deepEqual(db.db.prepare('SELECT ts FROM metrics WHERE agent_id=? ORDER BY ts').all(a.id).map((row) => row.ts), [T - D]);
+    assert.deepEqual(db.db.prepare('SELECT hour_ts FROM metrics_hour WHERE agent_id=?').all(a.id).map((row) => row.hour_ts), [T - D]);
+    const sessions = db.db.prepare('SELECT ended_at FROM online_sessions WHERE agent_id=?').all(a.id);
+    assert.equal(sessions.length, 1);
+    assert.equal(sessions[0].ended_at, null);
+  });
 });
 
 test('purge：跨域事务失败回滚，成功后清理小时、在线与流量缓存', () => {
