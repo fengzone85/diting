@@ -278,6 +278,22 @@
 .text-warning { color: var(--warning); }
 .text-danger { color: var(--danger); }
 .text-info { color: var(--info); }
+/* 卡片上的数值文字专用（2026-12-06）：亮色玻璃卡底（#f1f5f9）比气泡底更亮，
+   全局语义 token 在其上对比度不足 —— 实测 success 3.22、warning 2.68，均低于
+   WCAG AA 4.5（大字需 ≥3，warning 连大字标准都不过）。
+   这里给亮色单独加深，不动全局 token（那会影响 13 处描边/底色/进度条）。
+   暗色沿用全局 token（实测 9.15 / 11.57，达标）—— 必须显式写出，否则 .num-*
+   在暗色下无定义、数值会退回默认色。 */
+.num-success { color: var(--success); }
+.num-warning { color: var(--warning); }
+.num-danger { color: var(--danger); }
+/* Tailwind v4 会剔除「源码中未出现字面量」的裸类 —— StatCard 用 `num-${valueTone}`
+   动态拼接，扫描不到 class 名，故这三条在构建产物里曾整组丢失（暗色数值退回默认色）。
+   加 @source inline 显式声明，让它们始终保留。 */
+@source inline("num-success num-warning num-danger");
+[data-theme="light"] .num-success { color: #047857; }
+[data-theme="light"] .num-warning { color: #92400e; }
+[data-theme="light"] .num-danger { color: #b91c1c; }
 /* 状态底色（带透明度）：替代 bg-red-500/28 这类硬编码，用 color-mix 跟随 token。
    28/22/18 三档对应原 bg-red-500/28、bg-amber-500/22、bg-emerald-500/18 的观感。 */
 .bg-danger-soft { background-color: color-mix(in srgb, var(--danger) 28%, transparent); }

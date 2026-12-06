@@ -31,6 +31,23 @@ interface Props {
    * 仅 sm 档生效 —— 后台 md 卡不需要。
    */
   tooltip?: string;
+  /**
+   * 数值颜色（2026-12-06）。**与 variant 解耦** —— variant 只管描边。
+   *
+   * 为什么不能按 variant 映射：方案要求「平均 CPU」与「剩余价值」保持默认色
+   * （前者是中性指标、后者是资产而非状态，着色会暗示异常），但它们的 variant
+   * 分别是 warning 与 success（描边需要）。若按 variant 映射数值色，这两张会被
+   * 迫着色，与要求冲突。故数值色由调用方显式指定，不传即保持默认。
+   */
+  valueTone?: 'success' | 'warning' | 'danger';
+  /**
+   * 数值分段着色（2026-12-06）：用于「在线 / 总数」这类复合值 —— 整段单色会让
+   * 「全部在线」与「部分在线」看起来一样，故只给需要表达状态的片段上色。
+   *
+   * 与 spread **互斥**（spread 的 value/sub 各自独立着色，与「单值拆段」模型冲突），
+   * 与 valueTone **二选一**（同时传时 valueParts 生效）。
+   */
+  valueParts?: { text: string; cls?: string }[];
 }
 
 const props = withDefaults(defineProps<Props>(), { variant: 'default', size: 'md' });
@@ -71,6 +88,19 @@ const valueWeight = computed(() =>
 const subClass = spreadOn ? 'text-sm' : (isSm ? 'text-xs' : (props.subBig ? 'text-base' : 'text-xs'));
 const subWeight = computed(() =>
   spreadOn ? (props.boldSub ? 'font-semibold' : 'font-normal') : '');
+
+// 数值色：仅 sm 档生效（后台 md 卡保持原样）。不传则为空 = 保持 text-content。
+// 用 .num-* 而非 .text-*：亮色玻璃卡底比气泡底更亮，全局语义 token 在其上对比度不足
+// （实测 success 3.22 / warning 2.68，低于 AA 4.5）；.num-* 在亮色下单独加深。
+// 必须用**字面量映射**而非 `num-${valueTone}` 模板拼接 —— Tailwind v4 按源码字面量
+// 扫描类名，动态拼接会让这三条规则在构建产物里整组丢失（暗色数值退回默认色）。
+const TONE_CLASS = {
+  success: 'num-success',
+  warning: 'num-warning',
+  danger: 'num-danger',
+} as const;
+const valueToneClass = computed(() =>
+  !isSm || !props.valueTone ? '' : TONE_CLASS[props.valueTone]);
 </script>
 
 <template>
@@ -99,9 +129,17 @@ const subWeight = computed(() =>
     <DataTooltip :content="isSm ? tooltip : undefined" as="div" class="flex flex-col">
       <Transition v-if="isSm && transitionKey" name="metric-switch" mode="out-in">
         <div :key="transitionKey" class="flex flex-col">
+          <!-- valueParts 优先（分段着色）；否则整段用 valueTone。
+               valueParts 的片段不带 text-content，由各段 cls 自行决定颜色。 -->
           <p
-            class="shrink-0 text-content"
+            v-if="valueParts?.length"
+            class="shrink-0"
             :class="[valueClass, valueWeight, isSm && !spreadOn ? '' : 'mt-1.5']"
+          ><span v-for="(part, i) in valueParts" :key="i" :class="part.cls || 'text-content'">{{ part.text }}</span></p>
+          <p
+            v-else
+            class="shrink-0 text-content"
+            :class="[valueClass, valueWeight, valueToneClass, isSm && !spreadOn ? '' : 'mt-1.5']"
           >{{ value }}</p>
           <p
             v-if="sub"
@@ -112,8 +150,14 @@ const subWeight = computed(() =>
       </Transition>
       <template v-else>
         <p
-          class="shrink-0 text-content"
+          v-if="valueParts?.length"
+          class="shrink-0"
           :class="[valueClass, valueWeight, isSm && !spreadOn ? '' : 'mt-1.5']"
+        ><span v-for="(part, i) in valueParts" :key="i" :class="part.cls || 'text-content'">{{ part.text }}</span></p>
+        <p
+          v-else
+          class="shrink-0 text-content"
+          :class="[valueClass, valueWeight, valueToneClass, isSm && !spreadOn ? '' : 'mt-1.5']"
         >{{ value }}</p>
         <p
           v-if="sub"

@@ -132,6 +132,10 @@ const overviewCards = computed(() => {
   const sum = (f: (a: Agent) => number) => ags.reduce((s, a) => s + (f(a) || 0), 0);
   const expiring = ags.filter((a) => a.expire_at && new Date(a.expire_at).getTime() - Date.now() < 30 * 864e5).length;
   const highLoad = ags.filter((a) => (a.cpu_percent ?? a.cpu ?? 0) >= 80).length;
+  // 「当前在线」数值的三档配色：0 台在线=危险、有离线=警告、全部在线=正常
+  const onlineN = ags.filter((a) => a.online).length;
+  const onlineTone: 'danger' | 'warning' | 'success' =
+    onlineN === 0 ? 'danger' : onlineN < ags.length ? 'warning' : 'success';
   const totalRx = sum((a) => a.net_rx_month || 0);
   const totalTx = sum((a) => a.net_tx_month || 0);
   // 总即时流量：只累计已测速率；某方向完全无数据时保持未知（null）。
@@ -175,10 +179,10 @@ const overviewCards = computed(() => {
   // 平均系统负载（ops 方案）：仅统计有 load1 上报的节点
   const loadValues = ags.map((a) => a.load1).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
   const avgLoad = loadValues.length ? loadValues.reduce((s, v) => s + v, 0) / loadValues.length : null;
-  const map: Record<string, { label: string; value: string; sub?: string; compact?: boolean; subBig?: boolean; spread?: boolean; boldSub?: boolean; variant: 'default' | 'success' | 'danger' | 'warning'; icon?: Component; tooltip?: string }> = {
-    online: { label: t('public.online'), value: String(o?.online ?? '-'), variant: 'success', icon: markRaw(Wifi), tooltip: tipNames(ags.filter((a) => a.online)) },
-    offline: { label: t('public.offline'), value: String(o?.offline ?? '-'), variant: 'danger', icon: markRaw(Wifi), tooltip: tipNames(ags.filter((a) => !a.online)) },
-    warn: { label: t('public.highLoad'), value: String(highLoad), variant: 'warning', icon: markRaw(SpeedOne), tooltip: tipTop(ags, (a) => { const c = a.cpu_percent ?? a.cpu; return c != null && c >= 80 ? `${c.toFixed(0)}%` : null; }) },
+  const map: Record<string, { label: string; value: string; sub?: string; compact?: boolean; subBig?: boolean; spread?: boolean; boldSub?: boolean; variant: 'default' | 'success' | 'danger' | 'warning'; icon?: Component; tooltip?: string; valueTone?: 'success' | 'warning' | 'danger'; valueParts?: { text: string; cls?: string }[] }> = {
+    online: { label: t('public.online'), value: String(o?.online ?? '-'), variant: 'success', valueTone: 'success', icon: markRaw(Wifi), tooltip: tipNames(ags.filter((a) => a.online)) },
+    offline: { label: t('public.offline'), value: String(o?.offline ?? '-'), variant: 'danger', valueTone: 'danger', icon: markRaw(Wifi), tooltip: tipNames(ags.filter((a) => !a.online)) },
+    warn: { label: t('public.highLoad'), value: String(highLoad), variant: 'warning', valueTone: 'warning', icon: markRaw(SpeedOne), tooltip: tipTop(ags, (a) => { const c = a.cpu_percent ?? a.cpu; return c != null && c >= 80 ? `${c.toFixed(0)}%` : null; }) },
     total: { label: t('public.totalAgents'), value: String(o?.total ?? '-'), variant: 'default', icon: markRaw(Server) },
     cpu: { label: t('public.avgCpu'), value: o?.cpu_avg != null ? `${o.cpu_avg.toFixed(1)}%` : '-', variant: 'warning', icon: markRaw(Cpu), tooltip: tipTop(ags, (a) => { const c = a.cpu_percent ?? a.cpu; return c != null ? `${c.toFixed(1)}%` : null; }) },
     mem: { label: t('public.avgMem'), value: o?.mem_avg != null ? `${o.mem_avg.toFixed(1)}%` : '-', variant: 'default', icon: markRaw(Memory), tooltip: tipTop(ags, (a) => a.mem_pct != null ? `${a.mem_pct.toFixed(1)}%` : null) },
@@ -196,6 +200,13 @@ const overviewCards = computed(() => {
     online_total: {
       label: t('public.currentOnline'),
       value: `${o?.online ?? '-'} / ${o?.total ?? '-'}`,
+      // 复合值只给「在线数」上色：整段单色会让「全部在线」与「部分在线」看起来一样。
+      // 三档：0 台在线=红、有离线=黄、全部在线=绿；总数恒为默认色。
+      valueParts: [
+        { text: String(o?.online ?? '-'), cls: onlineTone === 'danger' ? 'num-danger' : onlineTone === 'warning' ? 'num-warning' : 'num-success' },
+        { text: ' / ' },
+        { text: String(o?.total ?? '-') },
+      ],
       variant: 'success',
       icon: markRaw(Server),
       tooltip: tipNames(ags.filter((a) => !a.online)) || tipNames(ags.filter((a) => a.online)),
@@ -228,7 +239,7 @@ const overviewCards = computed(() => {
       icon: markRaw(Wallet),
       tooltip: billingTitle('remaining_value'),
     },
-    expire: { label: t('public.expiring'), value: String(expiring), variant: 'warning', icon: markRaw(Time), tooltip: tipTop(ags, (a) => { const d = daysLeft(a.expire_at); return d != null && d <= 30 ? t('public.tipDays', { n: d }) : null; }) },
+    expire: { label: t('public.expiring'), value: String(expiring), variant: 'warning', valueTone: 'warning', icon: markRaw(Time), tooltip: tipTop(ags, (a) => { const d = daysLeft(a.expire_at); return d != null && d <= 30 ? t('public.tipDays', { n: d }) : null; }) },
     // 流量配额（2026-10-21）：原为写死 '-'。有配额时主值显示使用率、
     // 副行显示「已用 / 配额」；未配置配额（全为 0）时显示已用量 + ∞。
     quota: totalQuotaGb > 0
@@ -237,6 +248,7 @@ const overviewCards = computed(() => {
           value: `${quotaPct.toFixed(1)}%`,
           sub: `${usedText} / ${fmtBytes(quotaBytes)}`,
           variant: quotaPct >= 90 ? 'danger' : quotaPct >= 75 ? 'warning' : 'default',
+          valueTone: quotaPct >= 90 ? 'danger' : quotaPct >= 75 ? 'warning' : undefined,
           icon: markRaw(TransferData),
           tooltip: tipTop(ags, (a) => { const q = (a.monthly_quota_gb || 0) * 1024 ** 3; if (!(q > 0)) return null; const u = (a.net_rx_month || 0) + (a.net_tx_month || 0); return `${fmtBytes(u)} / ${fmtBytes(q)}`; }),
         }
@@ -606,6 +618,8 @@ const announcement = computed(() => {
           :variant="c.variant"
           :icon="c.icon"
           :tooltip="c.tooltip"
+          :value-tone="c.valueTone"
+          :value-parts="c.valueParts"
           :transition-key="selectedGroup"
         />
       </div>
