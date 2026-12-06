@@ -110,7 +110,7 @@ const valueToneClass = computed(() =>
        拿不到 group 类、图标 hover 永不亮起（`group-hover:text-slate-500` 失效）。 -->
   <div
     class="glass card-hover flex flex-col"
-    :class="[padClass, variantClass, isSm ? 'group' : '', isSm && !spreadOn ? 'justify-between gap-1' : '']"
+    :class="[padClass, variantClass, isSm ? 'group stat-surface' : '', isSm && !spreadOn ? 'justify-between gap-1' : '']"
   >
     <div class="flex items-start justify-between gap-2">
       <p :class="labelClass" class="shrink-0 text-secondary">{{ label }}</p>

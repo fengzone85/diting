@@ -291,7 +291,7 @@
    动态拼接，扫描不到 class 名，故这三条在构建产物里曾整组丢失（暗色数值退回默认色）。
    加 @source inline 显式声明，让它们始终保留。 */
 @source inline("num-success num-warning num-danger");
-[data-theme="light"] .num-success { color: #047857; }
+[data-theme="light"] .num-success { color: #065f46; }
 [data-theme="light"] .num-warning { color: #92400e; }
 [data-theme="light"] .num-danger { color: #b91c1c; }
 /* 状态底色（带透明度）：替代 bg-red-500/28 这类硬编码，用 color-mix 跟随 token。
@@ -552,6 +552,27 @@ body {
 .glass.border-success-soft { border-color: color-mix(in srgb, var(--success) 32%, transparent) !important; }
 .glass.border-warning-soft { border-color: color-mix(in srgb, var(--warning) 32%, transparent) !important; }
 .glass.border-danger-soft { border-color: color-mix(in srgb, var(--danger) 32%, transparent) !important; }
+
+/* 顶部小卡片的更透表面（2026-12-06，对齐上游 cardClass 的 bg-background/50 + hover:bg-background）。
+   只作用于前台总览的 sm 档 StatCard；后台 md 档与节点卡片不受影响。
+
+   为什么用 color-mix 降比例而不是写死一个 alpha：--glass-tint 有 9 处取值
+   （4 套预设 × 亮暗，不透明度从 58% 到 95% 不等），写死会让各预设失去差异。
+   用 color-mix 把「当前预设的 tint」按 62% 混透明，等于统一降一档透度而保留预设间的相对关系。
+
+   必须排在 .glass 之后且用双类选择器 —— .glass 的 background-color 带 !important，
+   同为 !important 时按源码顺序决胜（与上方 .border-*-soft 同一原因，见其注释）。 */
+.glass.stat-surface {
+  background-color: color-mix(in srgb, var(--glass-tint, var(--bg-secondary)) 62%, transparent) !important;
+}
+.glass.stat-surface:hover {
+  background-color: color-mix(in srgb, var(--glass-tint-hover, var(--bg-secondary)) 90%, transparent) !important;
+}
+/* 状态描边降到 16%（方案 2.3.2）：第三批已让数值按状态着色，描边只需作辅助提示。
+   仍是双类选择器 + 排在 .glass 之后。 */
+.glass.stat-surface.border-success-soft { border-color: color-mix(in srgb, var(--success) 16%, transparent) !important; }
+.glass.stat-surface.border-warning-soft { border-color: color-mix(in srgb, var(--warning) 16%, transparent) !important; }
+.glass.stat-surface.border-danger-soft { border-color: color-mix(in srgb, var(--danger) 16%, transparent) !important; }
 
 /* 网络质量探测目标详情浮层：默认只显示「名称 + 平均延迟」，hover / 键盘聚焦才展开。
    用显式选择器而非 Tailwind v4 的命名组变体（其生成 :is(:where(.group/x):hover *) 在
