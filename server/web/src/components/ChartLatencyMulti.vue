@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue';
-import { useChartTheme } from '../composables/useChartTheme';
+import { getChartPalette, useChartTheme } from '../composables/useChartTheme';
 import * as echarts from 'echarts/core';
 import { LineChart } from 'echarts/charts';
 import {
@@ -25,8 +25,6 @@ const props = defineProps<{
   title?: string;
   series: LatencySeries[];
 }>();
-
-const PALETTE = ['#f472b6', '#38bdf8', '#a78bfa', '#34d399', '#fbbf24', '#fb7185'];
 
 const { colors } = useChartTheme();
 const chartRef = ref<HTMLDivElement | null>(null);
@@ -98,6 +96,7 @@ function capSeries(series: LatencySeries[], max = 2000): LatencySeries[] {
 }
 
 function buildSeries() {
+  const palette = getChartPalette();
   const ds = capSeries(bucketDownsample(props.series));
   // P1-10：按时间戳并集对齐、缺失填 null——此前用 ds[0] 的时间轴 + 索引取值，
   // 某序列缺点时后续值整体左移，图与真实时间错位。值与时间戳一一对应。
@@ -110,8 +109,8 @@ function buildSeries() {
       showSymbol: false,
       smooth: 0.1,
       connectNulls: false,
-      lineStyle: { color: s.color || PALETTE[i % PALETTE.length], width: 1.5 },
-      areaStyle: { color: areaGradient(s.color || PALETTE[i % PALETTE.length]) },
+      lineStyle: { color: s.color || palette[i % palette.length], width: 1.5 },
+      areaStyle: { color: areaGradient(s.color || palette[i % palette.length]) },
       data: aligned.values[i],
     })),
   };

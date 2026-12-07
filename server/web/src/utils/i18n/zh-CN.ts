@@ -310,6 +310,8 @@ export const zhCN: Record<string, string> = {
   'settings.telegram': 'Telegram',
   'settings.saved': '保存成功',
   'settings.saveFailed': '保存失败',
+  'settings.notReady': '设置尚未加载完成，请稍后再试',
+  'settings.savedPreviewPending': '已保存；预览将在刷新页面后更新',
   'settings.saving': '保存中...',
   'settings.siteUi': '站点 UI',
   'settings.siteTitle': '站点标题',
@@ -709,7 +711,7 @@ export const zhCN: Record<string, string> = {
 
   // 主题
   'theme.colorVision': '色觉辅助',
-  'theme.glassPreset': '毛玻璃预设',
+  'theme.glassPreset': '外观预设（配色 + 玻璃）',
   'theme.colorVisionMode': '色觉模式',
   'theme.background': '背景',
   'theme.announcement': '公告',
@@ -722,6 +724,8 @@ export const zhCN: Record<string, string> = {
   'template.title': '模板设置',
   'template.desc': '分别自定义暗色与亮色两套主题下的卡片配色、透明度与背景图片。',
   'template.darkSection': '暗色主题',
+  'template.glassPresetHint': '内置预设会同时应用配色与玻璃；选择「自定义」后才使用下方暗/亮自定义玻璃。',
+  'template.customGlassHidden': '当前使用内置预设，自定义玻璃参数已隐藏；如需调整请在上方选择「自定义」。',
   'template.lightSection': '亮色主题',
   'template.cardColor': '卡片颜色与透明度',
   'template.alphaHint': '透明度越高卡片越不透明；调低（如 5%）即可实现近乎全透明的毛玻璃效果。',
@@ -894,6 +898,12 @@ export const zhCN: Record<string, string> = {
   'theme.auto': '跟随系统',
   'theme.light': '亮色',
   'theme.dark': '暗色',
+  'theme.palette.title': '配色预设',
+  'theme.palette.followSite': '跟随站点',
+  'theme.palette.emerald': '翡翠',
+  'theme.palette.soft': '柔和',
+  'theme.palette.highContrast': '高对比',
+  'theme.palette.midnight': '午夜',
 
   // 双因素认证（TOTP）
   'twofa.title': '双因素认证（TOTP）',

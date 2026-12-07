@@ -1,8 +1,61 @@
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { state, loadMeta } from '../composables/useApp';
 
 type Theme = 'auto' | 'light' | 'dark';
 const STORAGE_KEY = 'diting-theme';
+
+export const PALETTE_STORAGE_KEY = 'diting-palette';
+export const BUILTIN_PALETTE_IDS = ['emerald', 'soft', 'high-contrast', 'midnight'] as const;
+export type PaletteId = (typeof BUILTIN_PALETTE_IDS)[number];
+export type SitePreset = PaletteId | 'custom';
+
+export interface AppearanceSnapshot {
+  sitePreset: SitePreset;
+  userPalette: PaletteId | null;
+  paletteId: PaletteId;
+  glassId: SitePreset;
+  customGlass?: { dark?: string[]; light?: string[] };
+}
+
+function isPaletteId(value: unknown): value is PaletteId {
+  return typeof value === 'string' && (BUILTIN_PALETTE_IDS as readonly string[]).includes(value);
+}
+
+function normalizeSitePreset(value: unknown): SitePreset {
+  if (value === 'custom') return 'custom';
+  return isPaletteId(value) ? value : 'emerald';
+}
+
+export function paletteOfSitePreset(preset: SitePreset): PaletteId {
+  return preset === 'custom' ? 'emerald' : preset;
+}
+
+function getInitialPalette(): PaletteId | null {
+  try {
+    const stored = localStorage.getItem(PALETTE_STORAGE_KEY);
+    return isPaletteId(stored) ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+export function resolveAppearance(
+  meta: { glass_preset?: unknown; glass_custom?: unknown } | null | undefined,
+  userPalette: PaletteId | null,
+): AppearanceSnapshot {
+  const sitePreset = normalizeSitePreset(meta?.glass_preset);
+  const customGlass = sitePreset === 'custom' && meta?.glass_custom && typeof meta.glass_custom === 'object'
+    ? meta.glass_custom as { dark?: string[]; light?: string[] }
+    : undefined;
+
+  return {
+    sitePreset,
+    userPalette,
+    paletteId: userPalette ?? paletteOfSitePreset(sitePreset),
+    glassId: sitePreset,
+    customGlass,
+  };
+}
 
 // 内置兜底背景（未配置任何背景时启用）：对齐玻璃拟态设计的多层 aurora 光斑。
 // 暗色深靛黑底 + 紫/靛/青/洋红四角柔光；亮色浅冷白底 + 蓝紫/粉/青柔光。
@@ -62,37 +115,50 @@ function applyThemeAttr(theme: Theme) {
   }
 }
 
-// 将 meta 中的主题可视化配置应用到 <html> / 背景层（对齐玻璃拟态主题）
-function applyGlassConfig() {
+function applyCustomGlass(customGlass?: { dark?: string[]; light?: string[] }) {
   const root = document.documentElement;
-  const m = state.meta;
-  if (!m) return;
-  // 毛玻璃预设
-  const preset = m.glass_preset || 'emerald';
-  root.setAttribute('data-glass', preset);
-  // 自定义毛玻璃配色（5 色，light/dark）
-  if (preset === 'custom' && m.glass_custom) {
-    const isLight = root.getAttribute('data-theme') === 'light';
-    const arr = (isLight ? m.glass_custom.light : m.glass_custom.dark) || [];
-    if (arr.length >= 5) {
-      root.style.setProperty('--glass-tint', arr[0]);
-      root.style.setProperty('--glass-saturate', arr[1]);
-      root.style.setProperty('--glass-blur', arr[2]);
-      root.style.setProperty('--glass-border', arr[3]);
-      root.style.setProperty('--glass-shadow', arr[4]);
-    }
-  } else {
-    root.style.removeProperty('--glass-tint');
-    root.style.removeProperty('--glass-saturate');
-    root.style.removeProperty('--glass-blur');
-    root.style.removeProperty('--glass-border');
-    root.style.removeProperty('--glass-shadow');
+  const isLight = root.getAttribute('data-theme') === 'light';
+  const arr = customGlass ? ((isLight ? customGlass.light : customGlass.dark) || []) : [];
+
+  if (arr.length >= 5) {
+    root.style.setProperty('--glass-tint', arr[0]);
+    root.style.setProperty('--glass-saturate', arr[1]);
+    root.style.setProperty('--glass-blur', arr[2]);
+    root.style.setProperty('--glass-border', arr[3]);
+    root.style.setProperty('--glass-shadow', arr[4]);
+    return;
   }
-  // 色觉辅助
-  const cv = m.color_vision || 'normal';
+
+  root.style.removeProperty('--glass-tint');
+  root.style.removeProperty('--glass-saturate');
+  root.style.removeProperty('--glass-blur');
+  root.style.removeProperty('--glass-border');
+  root.style.removeProperty('--glass-shadow');
+}
+
+function applyColorVision(meta: { color_vision?: unknown } | null | undefined) {
+  const root = document.documentElement;
+  const cv = typeof meta?.color_vision === 'string' && meta.color_vision ? meta.color_vision : 'normal';
+
   if (cv === 'normal') root.removeAttribute('data-color-vision');
   else root.setAttribute('data-color-vision', cv);
-  // 背景层
+}
+
+// 统一应用配色、玻璃、色觉与背景层。
+// data-palette 只负责配色；data-glass 始终跟站点预设，用户本地选择不覆盖玻璃。
+export function applyAppearance() {
+  const root = document.documentElement;
+  const appearance = resolveAppearance(
+    state.meta as { glass_preset?: unknown; glass_custom?: unknown } | null,
+    palettePreference.value,
+  );
+
+  root.setAttribute('data-palette', appearance.paletteId);
+  root.setAttribute('data-glass', appearance.glassId);
+  root.style.colorScheme = theme.value === 'light' ? 'light' : 'dark';
+
+  applyCustomGlass(appearance.customGlass);
+  applyColorVision(state.meta as { color_vision?: unknown } | null);
   applyBackground();
 }
 
@@ -106,9 +172,16 @@ function applyBackground() {
   const bgDark = (m && m.background_dark) || (m && m.background) || null;
   const bgLight = (m && m.background_light) || null;
   let bg = isLight ? (bgLight || bgDark) : bgDark;
-  // 兜底：未配置背景时注入内置 aurora 光斑，使毛玻璃卡片始终有色彩衬托。
-  // overlay 从 20/22 降到 10/8：新光斑本身已柔和，过厚遮罩会把色彩压回灰蒙蒙一片。
+  // 未配置背景时：
+  // - 自定义玻璃仍注入内置 aurora SVG 兜底；
+  // - 内置配色预设让 body 的 --bg-glow-* 渐变生效，避免固定 aurora 盖住预设背景。
   if (!bg || !bg.enabled || !bg.url) {
+    if (root.getAttribute('data-glass') !== 'custom') {
+      if (layer) layer.remove();
+      if (overlay) overlay.remove();
+      root.classList.remove('has-bg');
+      return;
+    }
     bg = isLight
       ? { enabled: true, type: 'image', url: BG_LIGHT_FALLBACK, blur: 0, overlay: 8 }
       : { enabled: true, type: 'image', url: BG_DARK_FALLBACK, blur: 0, overlay: 10 };
@@ -161,22 +234,38 @@ function applyBackground() {
 }
 
 export const theme = ref<Theme>(getInitialTheme());
+export const palettePreference = ref<PaletteId | null>(getInitialPalette());
+export const sitePreset = computed<SitePreset>(() => normalizeSitePreset(state.meta?.glass_preset));
+export const userPalette = computed<PaletteId | null>(() => palettePreference.value);
+export const resolvedPalette = computed<PaletteId>(() => palettePreference.value ?? paletteOfSitePreset(sitePreset.value));
+export const resolvedTheme = computed<'light' | 'dark'>(() => (theme.value === 'light' ? 'light' : 'dark'));
+
 applyThemeAttr(theme.value);
-applyGlassConfig();
+applyAppearance();
 
 watch(theme, (t) => {
   try { localStorage.setItem(STORAGE_KEY, t); } catch { /* 无痕模式/配额满时忽略 */ }
   applyThemeAttr(t);
-  applyGlassConfig();
+  applyAppearance();
 });
+
+watch(palettePreference, () => applyAppearance());
 
 // meta 加载完成后重新应用（首屏 meta 可能晚于主题初始化）
 if (!state.meta) {
-  loadMeta().then(applyGlassConfig);
+  loadMeta().then(() => applyAppearance());
 } else {
-  applyGlassConfig();
+  applyAppearance();
 }
-watch(() => state.meta, () => applyGlassConfig());
+watch(() => state.meta, () => applyAppearance());
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key === PALETTE_STORAGE_KEY) {
+      palettePreference.value = getInitialPalette();
+    }
+  });
+}
 
 export function useTheme() {
   function toggle() {
@@ -184,6 +273,14 @@ export function useTheme() {
   }
   function set(value: Theme) {
     theme.value = value;
+  }
+  function setPalette(value: PaletteId | null) {
+    palettePreference.value = value;
+    try {
+      if (value) localStorage.setItem(PALETTE_STORAGE_KEY, value);
+      else localStorage.removeItem(PALETTE_STORAGE_KEY);
+    } catch { /* 无痕模式/配额满时忽略 */ }
+    applyAppearance();
   }
   // 从 ?theme= 预览并持久化到本地（设置页"应用此预览"按钮调用）
   function applyQueryPreview() {
@@ -193,12 +290,24 @@ export function useTheme() {
     }
   }
   function refreshGlass() {
-    applyGlassConfig();
+    applyAppearance();
   }
-  return { theme, toggle, set, applyQueryPreview, refreshGlass };
+  return {
+    theme,
+    palettePreference,
+    sitePreset,
+    userPalette,
+    resolvedPalette,
+    resolvedTheme,
+    toggle,
+    set,
+    setPalette,
+    applyQueryPreview,
+    refreshGlass,
+  };
 }
 
 // 供模板设置页保存后即时刷新主题
 export function refreshGlass() {
-  applyGlassConfig();
+  applyAppearance();
 }

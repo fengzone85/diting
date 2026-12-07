@@ -24,6 +24,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 describe('useChartTheme', () => {
   beforeEach(() => {
     document.documentElement.removeAttribute('data-theme');
+    document.documentElement.removeAttribute('data-palette');
   });
 
   afterEach(() => {
@@ -54,6 +55,16 @@ describe('useChartTheme', () => {
       tooltipBg: 'rgba(255, 255, 255, 0.95)',
       tooltipBorder: 'rgba(15, 23, 42, 0.12)',
     });
+  });
+
+  it('data-palette 初始化并跟随运行时变化', async () => {
+    document.documentElement.setAttribute('data-palette', 'midnight');
+    mount();
+    expect(api.palette.value).toBe('midnight');
+
+    document.documentElement.setAttribute('data-palette', 'soft');
+    await flush();
+    expect(api.palette.value).toBe('soft');
   });
 
   it('运行时切换 data-theme 会被监听并更新配色', async () => {

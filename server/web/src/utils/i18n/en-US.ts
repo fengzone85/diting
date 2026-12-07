@@ -308,6 +308,8 @@ export const enUS: Record<string, string> = {
   'settings.telegram': 'Telegram',
   'settings.saved': 'Saved',
   'settings.saveFailed': 'Failed to save',
+  'settings.notReady': 'Settings are not ready yet, please try again.',
+  'settings.savedPreviewPending': 'Saved; the preview will update after refresh.',
   'settings.saving': 'Saving...',
   'settings.siteUi': 'Site UI',
   'settings.siteTitle': 'Site title',
@@ -559,6 +561,8 @@ export const enUS: Record<string, string> = {
   'template.title': 'Template',
   'template.desc': 'Customize card color, transparency and background images for dark and light themes independently.',
   'template.darkSection': 'Dark Theme',
+  'template.glassPresetHint': 'Built-in presets apply both colors and glass; choose Custom to use the dark/light glass controls below.',
+  'template.customGlassHidden': 'A built-in preset is active, so custom glass controls are hidden. Choose Custom above to edit them.',
   'template.lightSection': 'Light Theme',
   'template.cardColor': 'Card Color & Transparency',
   'template.alphaHint': 'Higher alpha = more opaque card. Set low (e.g. 5%) for near-transparent glass.',
@@ -718,7 +722,7 @@ export const enUS: Record<string, string> = {
 
   // theme
   'theme.colorVision': 'Color vision mode',
-  'theme.glassPreset': 'Glass preset',
+  'theme.glassPreset': 'Appearance preset (colors + glass)',
   'theme.colorVisionMode': 'Color vision',
   'theme.background': 'Background',
   'theme.announcement': 'Announcement',
@@ -892,6 +896,12 @@ export const enUS: Record<string, string> = {
   'theme.auto': 'Auto',
   'theme.light': 'Light',
   'theme.dark': 'Dark',
+  'theme.palette.title': 'Color preset',
+  'theme.palette.followSite': 'Follow site',
+  'theme.palette.emerald': 'Emerald',
+  'theme.palette.soft': 'Soft',
+  'theme.palette.highContrast': 'High contrast',
+  'theme.palette.midnight': 'Midnight',
 
   // two-factor auth (TOTP)
   'twofa.title': 'Two-Factor Authentication (TOTP)',

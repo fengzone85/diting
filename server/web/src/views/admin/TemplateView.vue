@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useAdmin, loadAdmin, setAutoRefreshPaused } from '../../composables/useAdmin';
+import { loadMeta } from '../../composables/useApp';
 import { adminApi } from '../../services/adminApi';
 import { t } from '../../composables/useI18n';
 import { refreshGlass } from '../../composables/useTheme';
+import { buildTemplateSavePayload, type AppearanceSaveMode } from '../../lib/appearance-save';
 import ThemePanel from '../../components/admin/ThemePanel.vue';
 import PageShell from '../../components/admin/PageShell.vue';
 
@@ -118,7 +120,7 @@ function toRgba(hex: string, alpha: number) {
 }
 
 const form = ref<UiSettings>({
-  glass_preset: 'custom',
+  glass_preset: 'emerald',
   glass_custom: { dark: [...defaultDark], light: [...defaultLight] },
   // 内置默认背景：暗色深蓝黑渐变、亮色柔和浅蓝渐变，overlay 适中以衬托 80% 不透明卡片
   background_dark: { enabled: true, type: 'image', url: BG_DARK, blur: 8, overlay: 28 },
@@ -131,6 +133,8 @@ const form = ref<UiSettings>({
   provider_aliases: {},
   custom_tags: {},
 });
+
+const isCustomGlass = computed(() => form.value.glass_preset === 'custom');
 
 // 暗/亮透明度滑杆（基于 custom 数组第 0 项的 alpha）
 const darkAlpha = computed({
@@ -226,7 +230,7 @@ watch(() => state.settings, (s) => {
   if (dirty.value) return;
   const ui = s.ui as UiSettings;
   form.value = {
-    glass_preset: ui.glass_preset || 'custom',
+    glass_preset: ui.glass_preset || 'emerald',
     glass_custom: {
       dark: (ui.glass_custom?.dark && ui.glass_custom.dark.length >= 5) ? [...ui.glass_custom.dark] : [...defaultDark],
       light: (ui.glass_custom?.light && ui.glass_custom.light.length >= 5) ? [...ui.glass_custom.light] : [...defaultLight],
@@ -262,19 +266,33 @@ onUnmounted(() => {
 });
 
 async function save() {
-  saving.value = true;
   message.value = '';
+
+  if (!state.settings || !state.settings.ui) {
+    message.value = t('settings.notReady');
+    return;
+  }
+
+  const mode: AppearanceSaveMode = form.value.glass_preset === 'custom' ? 'custom' : 'preset';
+  // 合并进完整 ui 设置，避免整体覆盖写丢字段；预设模式保留服务器上的 glass_custom。
+  const merged = buildTemplateSavePayload(
+    state.settings.ui as Record<string, unknown>,
+    form.value as unknown as Record<string, unknown>,
+    mode,
+  );
+
+  saving.value = true;
   try {
-    // 模板设置强制使用 custom 预设，以便暗/亮透明度独立生效
-    const next: UiSettings = { ...form.value, glass_preset: 'custom' };
-    // 合并进完整 ui 设置，避免覆盖其他设置项（setUiSettings 为整体覆盖）
-    const current = (state.settings && state.settings.ui) || {};
-    const merged = { ...current, ...next };
-    await adminApi.saveSettings({ ui: merged } as Record<string, unknown>);
+    await adminApi.saveSettings({ ui: merged });
     message.value = t('settings.saved');
     await loadAdmin();
     dirty.value = false;
+    // 后台保存后公开 meta 不会自动刷新；主动同步一次，避免 refreshGlass 读旧预设。
+    const meta = await loadMeta();
     refreshGlass();
+    if (meta?.glass_preset !== form.value.glass_preset) {
+      message.value = t('settings.savedPreviewPending');
+    }
   } catch (e) {
     message.value = (e as Error).message || t('settings.saveFailed');
   } finally {
@@ -294,7 +312,8 @@ async function save() {
     <!-- 暗色配色 -->
     <div class="glass mb-6 p-6">
       <h2 class="mb-4 text-lg font-semibold text-content">{{ t('template.darkSection') }}</h2>
-      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <p v-if="!isCustomGlass" class="mb-4 text-xs text-muted">{{ t('template.customGlassHidden') }}</p>
+      <div v-if="isCustomGlass" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label class="mb-1 block text-sm text-muted">{{ t('template.cardColor') }}</label>
           <div class="flex items-center gap-2">
@@ -348,7 +367,8 @@ async function save() {
     <!-- 亮色配色 -->
     <div class="glass mb-6 p-6">
       <h2 class="mb-4 text-lg font-semibold text-content">{{ t('template.lightSection') }}</h2>
-      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <p v-if="!isCustomGlass" class="mb-4 text-xs text-muted">{{ t('template.customGlassHidden') }}</p>
+      <div v-if="isCustomGlass" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label class="mb-1 block text-sm text-muted">{{ t('template.cardColor') }}</label>
           <div class="flex items-center gap-2">
@@ -408,6 +428,7 @@ async function save() {
           <select v-model="form.glass_preset" class="field-control w-full">
             <option v-for="o in presetOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
           </select>
+          <p class="mt-1 text-xs text-muted">{{ t('template.glassPresetHint') }}</p>
         </div>
         <div>
           <label class="mb-1 block text-sm text-muted">{{ t('theme.colorVisionMode') }}</label>
@@ -462,7 +483,7 @@ async function save() {
     </div>
 
     <div class="mt-6">
-      <button :disabled="saving" class="rounded-lg bg-sky-500 px-6 py-2 text-sm font-medium text-white hover:bg-sky-400 disabled:opacity-50" @click="save">
+      <button :disabled="saving || !state.settings?.ui" class="rounded-lg bg-sky-500 px-6 py-2 text-sm font-medium text-white hover:bg-sky-400 disabled:opacity-50" @click="save">
         {{ saving ? t('settings.saving') : t('common.save') }}
       </button>
     </div>

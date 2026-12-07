@@ -8,25 +8,49 @@ export interface ChartThemeColors {
   tooltipBorder: string;
 }
 
+export const DEFAULT_CHART_PALETTE = [
+  '#f472b6', '#38bdf8', '#a78bfa', '#34d399', '#fbbf24', '#fb7185',
+];
+
 function isLight(): boolean {
   return document.documentElement.getAttribute('data-theme') === 'light';
 }
 
+function currentPalette(): string {
+  return document.documentElement.getAttribute('data-palette') || 'emerald';
+}
+
+export function getChartPalette(): string[] {
+  try {
+    const styles = getComputedStyle(document.documentElement);
+    const colors = [1, 2, 3, 4, 5, 6]
+      .map((index) => styles.getPropertyValue(`--chart-${index}`).trim())
+      .filter(Boolean);
+    return colors.length >= 6 ? colors : DEFAULT_CHART_PALETTE;
+  } catch {
+    return DEFAULT_CHART_PALETTE;
+  }
+}
+
 export function useChartTheme() {
   const light = ref(isLight());
+  const palette = ref(currentPalette());
 
   function update() {
     light.value = isLight();
+    palette.value = currentPalette();
   }
 
   let observer: MutationObserver | null = null;
   onMounted(() => {
     observer = new MutationObserver(update);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-palette'] });
   });
   onUnmounted(() => observer?.disconnect());
 
   const colors = computed<ChartThemeColors>(() => {
+    // palette 参与依赖：配色变化时让图表 option 重建，序列色由 getChartPalette 读取。
+    void palette.value;
     if (light.value) {
       return {
         text: '#475569',
@@ -45,5 +69,5 @@ export function useChartTheme() {
     };
   });
 
-  return { light, colors };
+  return { light, palette, colors };
 }
