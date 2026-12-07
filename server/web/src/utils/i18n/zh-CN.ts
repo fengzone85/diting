@@ -711,7 +711,7 @@ export const zhCN: Record<string, string> = {
 
   // 主题
   'theme.colorVision': '色觉辅助',
-  'theme.glassPreset': '毛玻璃预设',
+  'theme.glassPreset': '外观预设（配色 + 玻璃）',
   'theme.colorVisionMode': '色觉模式',
   'theme.background': '背景',
   'theme.announcement': '公告',
@@ -724,6 +724,8 @@ export const zhCN: Record<string, string> = {
   'template.title': '模板设置',
   'template.desc': '分别自定义暗色与亮色两套主题下的卡片配色、透明度与背景图片。',
   'template.darkSection': '暗色主题',
+  'template.glassPresetHint': '内置预设会同时应用配色与玻璃；选择「自定义」后才使用下方暗/亮自定义玻璃。',
+  'template.customGlassHidden': '当前使用内置预设，自定义玻璃参数已隐藏；如需调整请在上方选择「自定义」。',
   'template.lightSection': '亮色主题',
   'template.cardColor': '卡片颜色与透明度',
   'template.alphaHint': '透明度越高卡片越不透明；调低（如 5%）即可实现近乎全透明的毛玻璃效果。',

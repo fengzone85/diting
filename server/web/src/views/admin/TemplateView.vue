@@ -134,6 +134,8 @@ const form = ref<UiSettings>({
   custom_tags: {},
 });
 
+const isCustomGlass = computed(() => form.value.glass_preset === 'custom');
+
 // 暗/亮透明度滑杆（基于 custom 数组第 0 项的 alpha）
 const darkAlpha = computed({
   get: () => parseColor(form.value.glass_custom?.dark?.[0] || defaultDark[0]).alpha,
@@ -310,7 +312,8 @@ async function save() {
     <!-- 暗色配色 -->
     <div class="glass mb-6 p-6">
       <h2 class="mb-4 text-lg font-semibold text-content">{{ t('template.darkSection') }}</h2>
-      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <p v-if="!isCustomGlass" class="mb-4 text-xs text-muted">{{ t('template.customGlassHidden') }}</p>
+      <div v-if="isCustomGlass" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label class="mb-1 block text-sm text-muted">{{ t('template.cardColor') }}</label>
           <div class="flex items-center gap-2">
@@ -364,7 +367,8 @@ async function save() {
     <!-- 亮色配色 -->
     <div class="glass mb-6 p-6">
       <h2 class="mb-4 text-lg font-semibold text-content">{{ t('template.lightSection') }}</h2>
-      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <p v-if="!isCustomGlass" class="mb-4 text-xs text-muted">{{ t('template.customGlassHidden') }}</p>
+      <div v-if="isCustomGlass" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label class="mb-1 block text-sm text-muted">{{ t('template.cardColor') }}</label>
           <div class="flex items-center gap-2">
@@ -424,6 +428,7 @@ async function save() {
           <select v-model="form.glass_preset" class="field-control w-full">
             <option v-for="o in presetOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
           </select>
+          <p class="mt-1 text-xs text-muted">{{ t('template.glassPresetHint') }}</p>
         </div>
         <div>
           <label class="mb-1 block text-sm text-muted">{{ t('theme.colorVisionMode') }}</label>

@@ -561,6 +561,8 @@ export const enUS: Record<string, string> = {
   'template.title': 'Template',
   'template.desc': 'Customize card color, transparency and background images for dark and light themes independently.',
   'template.darkSection': 'Dark Theme',
+  'template.glassPresetHint': 'Built-in presets apply both colors and glass; choose Custom to use the dark/light glass controls below.',
+  'template.customGlassHidden': 'A built-in preset is active, so custom glass controls are hidden. Choose Custom above to edit them.',
   'template.lightSection': 'Light Theme',
   'template.cardColor': 'Card Color & Transparency',
   'template.alphaHint': 'Higher alpha = more opaque card. Set low (e.g. 5%) for near-transparent glass.',
@@ -720,7 +722,7 @@ export const enUS: Record<string, string> = {
 
   // theme
   'theme.colorVision': 'Color vision mode',
-  'theme.glassPreset': 'Glass preset',
+  'theme.glassPreset': 'Appearance preset (colors + glass)',
   'theme.colorVisionMode': 'Color vision',
   'theme.background': 'Background',
   'theme.announcement': 'Announcement',
