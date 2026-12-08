@@ -232,12 +232,23 @@
 [data-theme="light"][data-glass="midnight"] { --glass-text: #0f172a; --glass-muted-text: #334155; --glass-header: #eaf4ffd9; }
 [data-theme="light"][data-glass="red"] { --glass-text: #1c1c1f; --glass-muted-text: #444449; --glass-header: #fdf2f4c2; }
 
-/* 暗色卡片：中性玻璃，不做 per-palette 染色。
-   卡片颜色由各 palette 的背景光晕透过 50% 透明底自然形成；hover 纯黑。 */
+/* 暗色卡片：常规卡沿用预设玻璃底（默认 #0d111ad9 / 85%，对齐参考主题的 bg-card），
+   顶部总览卡使用 50% 深色底（对齐 bg-background/50），hover 纯黑。
+   参考主题暗色卡片无背景模糊；常驻 blur+saturate 会把半透明描边叠在被提亮的
+   背景光晕上，导致边框显得比主题亮，故这里同样去掉模糊。 */
 html:not([data-theme="light"]) .glass {
-  background-color: #3a415080 !important;
+  background-color: var(--glass-tint) !important;
+  --glass-card-backdrop: blur(0.01px) saturate(101%);
+  backdrop-filter: var(--glass-card-backdrop) !important;
+  -webkit-backdrop-filter: var(--glass-card-backdrop) !important;
 }
 html:not([data-theme="light"]) .glass:hover {
+  background-color: #0a0a0b !important;
+}
+html:not([data-theme="light"]) .glass.stat-surface {
+  background-color: #0a0a0b80 !important;
+}
+html:not([data-theme="light"]) .glass.stat-surface:hover {
   background-color: #0a0a0b !important;
 }
 
@@ -249,6 +260,23 @@ html:not([data-theme="light"]) .glass:hover {
 /* 亮色也只在 hover 时换底色，边框/阴影/位置保持不变 */
 [data-theme="light"] .glass:hover {
   background-color: var(--glass-tint-hover) !important;
+}
+
+/* 节点详情页卡片：对齐参考主题详情页 —— 50% 页面底色、无描边/阴影、
+   无背景模糊、8px 圆角。与首页 agent 卡片（85% 底 + 18% 描边）是两套层级，
+   不能共用同一套 .glass 配方。 */
+html .node-detail-page .glass {
+  background-color: color-mix(in srgb, var(--bg-primary) 50%, transparent) !important;
+  border: 0 solid transparent !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  backdrop-filter: blur(0.01px) saturate(101%) !important;
+  -webkit-backdrop-filter: blur(0.01px) saturate(101%) !important;
+}
+html .node-detail-page .glass:hover,
+html .node-detail-page .glass:focus-visible {
+  background-color: var(--bg-primary) !important;
+  box-shadow: var(--glass-glow) !important;
 }
 
 [data-theme="light"] .card-hover:hover {
@@ -547,7 +575,7 @@ input[type="checkbox"].switch:checked::before {
 }
 input[type="checkbox"].switch:active::before { width: 1.25rem; }
 input[type="checkbox"].switch:checked:active::before { transform: translateY(-50%) translateX(0.875rem); }
-input[type="checkbox"].switch:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
+input[type="checkbox"].switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 input[type="checkbox"].switch:disabled { opacity: 0.45; cursor: not-allowed; filter: none; }
 input[type="checkbox"].switch-danger::after { background: linear-gradient(90deg, #e11d48, #fb7185); }
 [data-theme="light"] input[type="checkbox"].switch { background: color-mix(in srgb, var(--text-muted) 22%, transparent); }
@@ -650,11 +678,28 @@ body {
   box-shadow: var(--glass-shadow, 0 2px 12px rgb(0 0 0 / 0.06));
   backdrop-filter: blur(14px) saturate(145%) !important;
   -webkit-backdrop-filter: blur(14px) saturate(145%) !important;
-  transition: background-color 0.18s ease;
+  /* 卡片 hover / 键盘聚焦时的淡光晕（主色，约 1px 内圈 + 24px 柔光） */
+  --glass-glow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent),
+    0 0 24px color-mix(in srgb, var(--accent) 18%, transparent);
+  transition: background-color 0.18s ease, box-shadow 0.2s ease;
 }
+/* 节点卡圆角对齐参考主题 14px（顶部总览卡仍为 10px） */
+.glass.node-card { border-radius: 14px; }
+
 /* 对齐 Glassmorphism：hover 只改变卡片底色，边框/阴影/位置保持不变 */
 .glass:hover {
   background-color: var(--glass-tint-hover, var(--bg-secondary)) !important;
+}
+/* hover / 键盘聚焦：保留原有投影，再叠一层主色淡光晕（不新增边框） */
+html .glass:hover,
+html .glass:focus-visible {
+  box-shadow: var(--glass-shadow), var(--glass-glow) !important;
+}
+/* 顶部总览卡原本无投影：hover 只加光晕 */
+html .glass.stat-surface:hover,
+html .glass.stat-surface:focus-visible {
+  box-shadow: var(--glass-glow) !important;
 }
 /* 玻璃内文字由 data-glass 接管；语义色/强调色不在此覆盖范围内 */
 .glass { color: var(--glass-text, var(--text-primary)); }

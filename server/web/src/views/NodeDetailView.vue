@@ -127,7 +127,7 @@ function closeCustom() {
 </script>
 
 <template>
-  <div class="min-h-screen">
+  <div class="node-detail-page min-h-screen">
     <AppHeader :meta="state.meta" />
     <main class="mx-auto max-w-7xl px-6 pt-4">
       <NodeDetailNav

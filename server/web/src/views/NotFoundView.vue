@@ -12,11 +12,11 @@ const { t } = useI18n();
     <div class="flex justify-center gap-3">
       <RouterLink
         to="/"
-        class="rounded-lg bg-slate-700 px-4 py-2 text-sm text-white transition-colors hover:bg-slate-600"
+        class="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-foreground)] transition hover:brightness-110"
       >{{ t('notfound.backHome') }}</RouterLink>
       <RouterLink
         to="/admin"
-        class="rounded-lg border border-slate-600 px-4 py-2 text-sm text-slate-300 transition-colors hover:bg-slate-800"
+        class="rounded-lg border border-[var(--border-control)] px-4 py-2 text-sm text-[var(--text-secondary)] transition-colors hover:bg-[var(--glass-inner-tint)] hover:text-[var(--text-primary)]"
       >{{ t('notfound.toAdmin') }}</RouterLink>
     </div>
   </div>

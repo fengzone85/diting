@@ -448,7 +448,7 @@ const tags = computed(() => {
 .node-card-simple {
   width: 100%;
   max-width: var(--card-max, 330px);   /* 由 HomeView 按 card_size 档位下发 */
-  border-radius: 12px;
+  border-radius: 14px;                /* 对齐参考主题节点卡圆角（顶部总览卡仍为 10px） */
   position: relative;
   overflow: hidden;
 }

@@ -91,9 +91,11 @@ function probeSeries(points: ProbePoint[]): ChartPoint[] {
     .sort((a, b) => a.t - b.t);
 }
 
-const { palette: chartPalette } = useChartTheme();
+const { palette: chartPalette, light: chartLight } = useChartTheme();
 const palette = computed(() => {
+  // light 也要参与依赖：亮暗切换时 --chart-* 会变，否则探针圆点/序列色停留在上一模式。
   void chartPalette.value;
+  void chartLight.value;
   return getChartPalette();
 });
 
@@ -143,7 +145,7 @@ const probeSeriesList = computed(() =>
       >
         <div class="flex min-w-0 items-center gap-1.5">
           <span class="inline-block h-2 w-2 shrink-0 rounded-full" :style="{ backgroundColor: paletteColor(i) }"></span>
-          <span class="truncate" :style="{ color: paletteColor(i) }">{{ target }}</span>
+          <span class="truncate text-content">{{ target }}</span>
           <span class="ml-auto shrink-0 font-medium tabular-nums" :class="avgProbe(points) != null ? 'text-success' : 'text-danger'">
             {{ avgProbe(points) != null ? `${avgProbe(points)?.toFixed(1)} ms` : t('card.timeout') }}
           </span>
