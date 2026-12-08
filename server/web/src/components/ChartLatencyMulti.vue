@@ -188,9 +188,10 @@ function baseOption(): EChartsCoreOption {
     color: seriesColors,
     legend: {
       top: 2,
-      textStyle: { fontSize: 11 },
+      // 图例文字用主题文字色（亮色下序列色作文字不满足 AA）；颜色只保留在图标上。
+      textStyle: { fontSize: 11, color: c.text },
       icon: 'roundRect',
-      data: built.series.map(s => ({ name: s.name, textStyle: { color: s.lineStyle.color } })),
+      data: built.series.map(s => s.name),
     },
     grid: { top: 34, right: 20, bottom: 30, left: 52 },
     tooltip: {
@@ -266,11 +267,11 @@ watch(() => props.series, () => {
   lastTooltipLabels = meta.data;
   curInterval = meta.interval;
   chart?.setOption({
-    // 同步更新调色板，保证 legend 图标/文字与曲线颜色始终一致（见 baseOption 注释）
+    // 同步更新调色板，保证 legend 图标与曲线颜色一致（文字统一用主题文字色）
     color: built.series.map(s => s.lineStyle.color),
     xAxis: { data: meta.data, axisLabel: { interval: meta.interval } },
     series: built.series,
-    legend: { data: built.series.map(s => ({ name: s.name, textStyle: { color: s.lineStyle.color } })) },
+    legend: { data: built.series.map(s => s.name) },
   });
 }, { deep: true });
 
