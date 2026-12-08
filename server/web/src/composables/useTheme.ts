@@ -5,7 +5,7 @@ type Theme = 'auto' | 'light' | 'dark';
 const STORAGE_KEY = 'diting-theme';
 
 export const PALETTE_STORAGE_KEY = 'diting-palette';
-export const BUILTIN_PALETTE_IDS = ['emerald', 'soft', 'high-contrast', 'midnight'] as const;
+export const BUILTIN_PALETTE_IDS = ['emerald', 'soft', 'high-contrast', 'midnight', 'red'] as const;
 export type PaletteId = (typeof BUILTIN_PALETTE_IDS)[number];
 export type SitePreset = PaletteId | 'custom';
 

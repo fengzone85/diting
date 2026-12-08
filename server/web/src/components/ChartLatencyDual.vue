@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, watch } from 'vue';
-import { useChartTheme } from '../composables/useChartTheme';
+import { resolveSeriesColor, useChartTheme } from '../composables/useChartTheme';
 import * as echarts from 'echarts/core';
 import { LineChart } from 'echarts/charts';
 import {
@@ -80,16 +80,19 @@ function buildSeries() {
     for (const d of s.data) if (d.v != null && d.v > peak) peak = d.v;
   }
   rateUnit = pickRateUnit(peak);
-  return props.series.map(s => ({
-    name: s.name,
-    type: 'line' as const,
-    showSymbol: false,
-    smooth: true,
-    lineStyle: { color: s.color, width: 1.5 },
-    areaStyle: { color: areaGradient(s.color) },
-    // null 原样保留，ECharts 才会画出断点（勿转成 0）
-    data: s.data.map(d => [d.t, d.v == null ? null : d.v / rateUnit.scale]),
-  }));
+  return props.series.map(s => {
+    const color = resolveSeriesColor(s.color);
+    return {
+      name: s.name,
+      type: 'line' as const,
+      showSymbol: false,
+      smooth: true,
+      lineStyle: { color, width: 1.5 },
+      areaStyle: { color: areaGradient(color) },
+      // null 原样保留，ECharts 才会画出断点（勿转成 0）
+      data: s.data.map(d => [d.t, d.v == null ? null : d.v / rateUnit.scale]),
+    };
+  });
 }
 
 function baseOption(): EChartsCoreOption {

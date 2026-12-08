@@ -281,8 +281,10 @@ function isActive(to: string) {
 
 <style scoped>
 .sidebar {
-  background: var(--bg-secondary);
+  background: var(--admin-sidebar-bg, var(--bg-secondary));
   border-right: 1px solid var(--border-divider);
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
 }
 
 /* ---------- 桌面（≥1024）：真实停靠列，展开 15rem ↔ 收起 4rem 图标栏 ---------- */

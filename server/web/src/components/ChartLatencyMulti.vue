@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue';
-import { getChartPalette, useChartTheme } from '../composables/useChartTheme';
+import { getChartPalette, resolveSeriesColor, useChartTheme } from '../composables/useChartTheme';
 import * as echarts from 'echarts/core';
 import { LineChart } from 'echarts/charts';
 import {
@@ -11,7 +11,7 @@ import {
 import { CanvasRenderer } from 'echarts/renderers';
 import type { ChartPoint } from '../services/types';
 import type { EChartsCoreOption } from 'echarts/core';
-import { alignOnTimestamps } from '../utils/latencyAlign';
+import { alignOnTimestamps, bridgeShortGaps, ewmaSmooth } from '../utils/latencyAlign';
 
 echarts.use([LineChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer]);
 
@@ -23,6 +23,8 @@ export interface LatencySeries {
 
 const props = defineProps<{
   title?: string;
+  /** EWMA 说明，仅用于标题悬停提示 */
+  note?: string;
   series: LatencySeries[];
 }>();
 
@@ -33,6 +35,9 @@ let ro: ResizeObserver | null = null;
 // 当前横轴标签间隔与其对应的时间戳序列，resize 时据此判断是否需要重算标签密度
 let curInterval = -1;
 let lastLabels: number[] = [];
+// tooltip 显示原始值；曲线使用 EWMA 平滑值
+let lastRawValues: (number | null)[][] = [];
+let lastTooltipLabels: string[] = [];
 
 // 参考面板风格：线条下方从颜色向透明做垂直线性渐变
 function areaGradient(color: string) {
@@ -40,6 +45,11 @@ function areaGradient(color: string) {
     { offset: 0, color: hexToRgba(color, 0.2) },
     { offset: 1, color: hexToRgba(color, 0) },
   ]);
+}
+
+function escapeHtml(value: string): string {
+  const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  return value.replace(/[&<>"']/g, ch => entities[ch] || ch);
 }
 
 function hexToRgba(hex: string, alpha: number): string {
@@ -101,18 +111,25 @@ function buildSeries() {
   // P1-10：按时间戳并集对齐、缺失填 null——此前用 ds[0] 的时间轴 + 索引取值，
   // 某序列缺点时后续值整体左移，图与真实时间错位。值与时间戳一一对应。
   const aligned = alignOnTimestamps(ds);
+  // 曲线用 EWMA 平滑；先桥接短缺口（≤2 个连续失败点），长时间缺失仍保持 null 断线。
+  // 统计/历史原值不动，tooltip 仍回读 rawValues。
+  const displayValues = aligned.values.map((v) => ewmaSmooth(bridgeShortGaps(v)));
   return {
     labels: aligned.labels,
-    series: ds.map((s, i) => ({
-      name: s.name,
-      type: 'line' as const,
-      showSymbol: false,
-      smooth: 0.1,
-      connectNulls: false,
-      lineStyle: { color: s.color || palette[i % palette.length], width: 1.5 },
-      areaStyle: { color: areaGradient(s.color || palette[i % palette.length]) },
-      data: aligned.values[i],
-    })),
+    rawValues: aligned.values,
+    series: ds.map((s, i) => {
+      const color = s.color ? resolveSeriesColor(s.color) : palette[i % palette.length];
+      return {
+        name: s.name,
+        type: 'line' as const,
+        showSymbol: false,
+        smooth: 0.1,
+        connectNulls: false,
+        lineStyle: { color, width: 1.5 },
+        areaStyle: { color: areaGradient(color) },
+        data: displayValues[i],
+      };
+    }),
   };
 }
 
@@ -157,6 +174,8 @@ function baseOption(): EChartsCoreOption {
   const built = buildSeries();
   const meta = axisMeta(built.labels);
   lastLabels = built.labels;
+  lastRawValues = built.rawValues;
+  lastTooltipLabels = meta.data;
   curInterval = meta.interval;
   // legend 的图标颜色取自 ECharts 的【全局调色板 option.color】，而非 series 的 lineStyle.color。
   // 若只设 series.lineStyle.color 而不设顶层 color，legend 会退回默认调色板
@@ -179,6 +198,20 @@ function baseOption(): EChartsCoreOption {
       backgroundColor: c.tooltipBg,
       borderColor: c.tooltipBorder,
       textStyle: { color: c.text },
+      // 曲线是 EWMA 显示值；tooltip 明确回读原始值，避免统计口径被平滑影响。
+      formatter: (params: unknown) => {
+        const list = Array.isArray(params) ? params : [params];
+        if (!list.length) return '';
+        const idx = (list[0] as { dataIndex?: number }).dataIndex;
+        if (idx == null) return '';
+        const rows = list.map((item) => {
+          const p = item as { seriesIndex?: number; seriesName?: string; marker?: string };
+          const raw = p.seriesIndex == null ? null : lastRawValues[p.seriesIndex]?.[idx];
+          const value = raw == null ? '—' : `${raw.toFixed(2)} ms`;
+          return `${p.marker || ''}${escapeHtml(p.seriesName || '')}: <b>${value}</b>`;
+        });
+        return `<div style="font-weight:600;margin-bottom:4px">${escapeHtml(lastTooltipLabels[idx] || '')}</div>${rows.join('<br/>')}`;
+      },
       axisPointer: { type: 'cross', label: { backgroundColor: c.splitLine } },
     },
     xAxis: {
@@ -229,6 +262,8 @@ watch(() => props.series, () => {
   const built = buildSeries();
   const meta = axisMeta(built.labels);
   lastLabels = built.labels;
+  lastRawValues = built.rawValues;
+  lastTooltipLabels = meta.data;
   curInterval = meta.interval;
   chart?.setOption({
     // 同步更新调色板，保证 legend 图标/文字与曲线颜色始终一致（见 baseOption 注释）
@@ -247,7 +282,10 @@ defineExpose({ resize });
 
 <template>
   <div>
-    <h4 v-if="title" class="mb-2 text-sm font-medium text-content">{{ title }}</h4>
+    <h4 v-if="title" class="mb-2 text-sm font-medium text-content" :title="note">
+      {{ title }}
+      <span v-if="note" class="ml-1 cursor-help text-[10px] font-normal text-muted">EWMA</span>
+    </h4>
     <div ref="chartRef" class="h-56 w-full" />
   </div>
 </template>

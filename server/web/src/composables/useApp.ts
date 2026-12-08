@@ -147,13 +147,15 @@ const CARD_SCHEMES: Record<string, string[]> = {
   official: ['online_total', 'cpu', 'mem', 'traffic', 'instant_traffic'],
   basic: ['online_total', 'cpu', 'mem'],
   ops: ['online_total', 'offline', 'warn', 'cpu', 'mem', 'load', 'disk'],
-  resource: ['cpu', 'mem', 'disk', 'net', 'swap', 'instant_traffic'],
+  resource: ['cpu', 'mem', 'disk', 'net', 'swap'],
   // remaining：剩余价值（参考面板资产统计口径，价格×剩余天数÷周期天数）
   finance: ['total', 'price', 'remaining', 'expire', 'quota'],
   traffic: ['traffic_total', 'rx_month', 'tx_month', 'net'],
   gpu: ['online_total', 'cpu', 'mem', 'gpu'],
   asset: ['total', 'groups', 'country', 'merchant'],
-  full: ['online_total', 'cpu', 'mem', 'disk', 'net', 'traffic', 'instant_traffic', 'price', 'expire', 'quota'],
+  // net 与 instant_traffic 共用同一份实时速率数据、同一文案「实时速率」，
+  // 同方案并存会出现两张完全相同的卡；resource/full 只保留 net（2026-12-08）。
+  full: ['online_total', 'cpu', 'mem', 'disk', 'net', 'traffic', 'price', 'expire', 'quota'],
 };
 export function cardSchemeKeys(): string[] {
   const scheme = (state.meta?.card_scheme as string) || 'official';

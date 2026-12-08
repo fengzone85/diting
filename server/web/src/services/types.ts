@@ -390,7 +390,7 @@ export interface ProbesDetailed {
   availability: Record<string, ProbeAvailability>;
 }
 
-export type GlassPreset = 'emerald' | 'soft' | 'high-contrast' | 'midnight' | 'custom';
+export type GlassPreset = 'emerald' | 'soft' | 'high-contrast' | 'midnight' | 'red' | 'custom';
 export type ColorVision = 'normal' | 'protanopia' | 'deuteranopia' | 'tritanopia';
 export type CardScheme = 'official' | 'basic' | 'ops' | 'resource' | 'finance' | 'traffic' | 'gpu' | 'asset' | 'full';
 export type CardSize = 'mini' | 'compact' | 'comfortable' | 'large';

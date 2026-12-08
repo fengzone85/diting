@@ -44,9 +44,9 @@ const dirty = ref(false);
 
 // 暗/亮各自的 5 色调色板（对齐 useTheme 的 glass_custom 顺序）：
 // [0] tint(卡片底色 rgba) [1] saturate [2] blur [3] border [4] shadow
-// 默认卡片透明度 80%（#..cc）= 仅透出 20% 背景，配合内置背景保证字体清晰
-const defaultDark = ['#0a0e16cc', '145%', '14px', '#ffffff2e', '0 8px 30px #0000007a'];
-const defaultLight = ['#f1f5f9cc', '145%', '14px', '#e2e8f0ad', '0 8px 28px #0f172a2e'];
+// 对齐 Glassmorphism 默认玻璃：亮 74% 冷灰 / 暗 85% 蓝黑
+const defaultDark = ['#0d111ad9', '145%', '14px', '#ffffff2e', '0 8px 30px #0000007a'];
+const defaultLight = ['#f1f5f9bd', '145%', '14px', '#cbd5e199', '0 8px 28px #0f172a2e'];
 
 // 内置默认背景：对齐玻璃拟态设计的多层 aurora 光斑，与 useTheme 的兜底 SVG、
 // main.css 的 body 渐变同色系（三处口径一致，避免「恢复默认」后又变回旧背景）。
@@ -172,6 +172,7 @@ const presetOptions = [
   { value: 'soft', label: t('settings.preset.soft') },
   { value: 'high-contrast', label: t('settings.preset.highContrast') },
   { value: 'midnight', label: t('settings.preset.midnight') },
+  { value: 'red', label: t('settings.preset.red') },
   { value: 'custom', label: t('settings.preset.custom') },
 ];
 const cvOptions = [

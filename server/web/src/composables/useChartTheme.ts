@@ -20,6 +20,36 @@ function currentPalette(): string {
   return document.documentElement.getAttribute('data-palette') || 'emerald';
 }
 
+// 亮色下把常见的高亮序列色映射为同色系的深色档，保证曲线/图例在浅底上 ≥3:1。
+// 暗色保持原色不变；未知颜色原样返回。
+const LIGHT_SERIES_COLORS: Record<string, string> = {
+  '#38bdf8': '#0284c7',
+  '#a78bfa': '#7c3aed',
+  '#34d399': '#047857',
+  '#22d3ee': '#0e7490',
+  '#c084fc': '#7e22ce',
+  '#fb923c': '#c2410c',
+  '#f87171': '#b91c1c',
+  '#fbbf24': '#b45309',
+  '#f472b6': '#db2777',
+  '#fb7185': '#be123c',
+  '#5cb6a5': '#0f766e',
+  '#ffce5c': '#a16207',
+  '#4ea5d9': '#0369a1',
+  '#ff9f59': '#c2410c',
+  '#6c9eff': '#3b5bdb',
+  '#ff7a59': '#b91c1c',
+  '#a06bff': '#6d28d9',
+  '#4dd591': '#047857',
+  '#fca5a5': '#b91c1c',
+  '#6ee7b7': '#047857',
+};
+
+export function resolveSeriesColor(color: string): string {
+  if (!isLight()) return color;
+  return LIGHT_SERIES_COLORS[color.toLowerCase()] || color;
+}
+
 export function getChartPalette(): string[] {
   try {
     const styles = getComputedStyle(document.documentElement);

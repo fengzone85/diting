@@ -114,20 +114,24 @@ const probeSeriesList = computed(() =>
   <div class="glass p-4">
     <h3 class="mb-3 text-lg font-semibold">{{ t('node.netQuality') }}</h3>
     <div class="mb-3 flex flex-wrap items-center gap-2">
-      <button
-        v-for="r in RANGES"
-        :key="r"
-        type="button"
-        @click="$emit('switch-range', r)"
-        class="glass pill-card inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium leading-5 whitespace-nowrap"
-        :class="{ 'is-active': range === r }"
-      >{{ t('node.range.' + r) }}</button>
-      <button
-        type="button"
-        @click="$emit('open-custom')"
-        class="glass pill-card inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium leading-5 whitespace-nowrap"
-        :class="{ 'is-active': range === 'custom' }"
-      >{{ t('node.range.custom') }}</button>
+      <div class="range-seg" role="tablist" :aria-label="t('node.netQuality')">
+        <button
+          v-for="r in RANGES"
+          :key="r"
+          type="button"
+          role="tab"
+          :aria-selected="range === r"
+          @click="$emit('switch-range', r)"
+          :class="{ 'is-active': range === r }"
+        >{{ t('node.range.' + r) }}</button>
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="range === 'custom'"
+          :class="{ 'is-active': range === 'custom' }"
+          @click="$emit('open-custom')"
+        >{{ t('node.range.custom') }}</button>
+      </div>
     </div>
     <!-- 探测目标横排精简卡：只保留「名称 + 平均延迟」，hover / 键盘聚焦展开完整统计 -->
     <div class="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -180,6 +184,6 @@ const probeSeriesList = computed(() =>
         </div>
       </div>
     </div>
-    <ChartLatencyMulti :title="t('node.chart.latency')" :series="probeSeriesList" />
+    <ChartLatencyMulti :title="t('node.chart.latency')" :note="t('node.chart.ewmaNote')" :series="probeSeriesList" />
   </div>
 </template>

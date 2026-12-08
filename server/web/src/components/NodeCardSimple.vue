@@ -453,15 +453,6 @@ const tags = computed(() => {
   overflow: hidden;
 }
 
-/* 信号颜色 - 对齐参考面板 */
-.node-card-simple {
-  --signal-1: #059669;
-  --signal-2: #4ade80;
-  --signal-3: #a3e635;
-  --signal-4: #facc15;
-  --signal-5: #f43f5e;
-}
-
 .bg-signal-1 { background-color: var(--signal-1); }
 .bg-signal-2 { background-color: var(--signal-2); }
 .bg-signal-3 { background-color: var(--signal-3); }
