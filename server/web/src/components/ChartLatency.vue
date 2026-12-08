@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, watch } from 'vue';
-import { useChartTheme } from '../composables/useChartTheme';
+import { resolveSeriesColor, useChartTheme } from '../composables/useChartTheme';
 import * as echarts from 'echarts/core';
 import { LineChart } from 'echarts/charts';
 import {
@@ -48,7 +48,7 @@ function hexToRgba(hex: string, alpha: number): string {
 
 function baseOption(): EChartsCoreOption {
   const c = colors.value;
-  const color = props.color || '#38bdf8';
+  const color = resolveSeriesColor(props.color || '#38bdf8');
   return {
     backgroundColor: 'transparent',
     grid: { top: 30, right: 20, bottom: 30, left: 50 },

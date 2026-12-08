@@ -3,7 +3,7 @@ import { createSSRApp, h, type Component } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import * as icons from './icons';
 
-const expectedNames = 'Alarm ApplicationMenu ApplicationTwo ArrowDown ArrowLeft ArrowRight ArrowUp Calendar ChartLine Code Computer Cpu Dashboard DashboardOne Data Delete Down Download FileText Folder GridFour GridTwo HardDisk Home Key LayoutFour LayoutOne LayoutTwo Link ListTwo Log Logout Memory Monitor Refresh Remind Robot Search Server SettingTwo ShoppingBag Speed SpeedOne Star Switch Theme Thermometer Ticket Time Timer TransferData Upload User VideoOne Wallet Wifi'.split(' ');
+const expectedNames = 'Alarm ApplicationMenu ApplicationTwo ArrowDown ArrowLeft ArrowRight ArrowUp Calendar ChartLine Code Computer Cpu Dashboard DashboardOne Data Delete Down Download FileText Folder GridFour GridTwo HardDisk Home Key LayoutFour LayoutOne LayoutTwo Link ListTwo Log Logout Memory Monitor Refresh Remind Robot Search Server SettingTwo ShoppingBag Speed SpeedOne Star Switch Theme Thermometer Ticket Time Timer TransferData Upload User VideoOne Wallet Wifi Sun Moon'.split(' ');
 
 async function render(component: Component, props: Record<string, unknown> = {}) {
   return renderToString(createSSRApp({ render: () => h(component, props) }));

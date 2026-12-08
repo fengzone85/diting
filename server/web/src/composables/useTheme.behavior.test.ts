@@ -105,6 +105,17 @@ describe('useTheme 行为面', () => {
     expect(localStorage.getItem('diting-palette')).toBeNull();
   });
 
+  it('配色解析：红色为第五套调色板，站点预设同时给出红色玻璃', async () => {
+    const { useTheme } = await load({ glass_preset: 'red' }, { theme: 'dark' });
+    expect(root().getAttribute('data-palette')).toBe('red');
+    expect(root().getAttribute('data-glass')).toBe('red');
+
+    // 用户只覆盖配色时，玻璃仍跟站点（red）
+    useTheme().setPalette('high-contrast');
+    expect(root().getAttribute('data-palette')).toBe('high-contrast');
+    expect(root().getAttribute('data-glass')).toBe('red');
+  });
+
   it('配色解析：站点 custom 的配色回退 emerald，玻璃保持 custom', async () => {
     await load({ glass_preset: 'custom', glass_custom: { dark: ['#1', '1', '1px', '#2', '#3'] } }, { theme: 'dark' });
     expect(root().getAttribute('data-palette')).toBe('emerald');

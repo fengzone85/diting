@@ -17,7 +17,7 @@ import type { Agent } from '../services/types';
 import { aggregateNetworkRates } from '../utils/trafficRates';
 import {
   GridFour, ListTwo, LayoutOne, LayoutFour, ApplicationMenu, GridTwo, Search,
-  Star, Server, Wifi, SpeedOne, Time, Wallet,
+  Server, Wifi, SpeedOne, Time, Wallet,
   Cpu, Memory, HardDisk, TransferData, DashboardOne,
 } from '../components/icons';
 
@@ -154,6 +154,7 @@ const overviewCards = computed(() => {
     // 数值大的一行加粗：下行速率更大时副行加粗
     boldSub: (totalRxRate ?? 0) > (totalTxRate ?? 0),
     variant: 'default' as const,
+    icon: markRaw(TransferData),
     tooltip: tipList(ags.filter((a) => a.net_tx_rate != null || a.net_rx_rate != null)
       .map((a) => `${a.name}  ↑${rateText(a.net_tx_rate ?? null)} ↓${rateText(a.net_rx_rate ?? null)}`)),
   };
@@ -163,13 +164,14 @@ const overviewCards = computed(() => {
   const quotaBytes = totalQuotaGb * 1024 ** 3;
   const quotaPct = quotaBytes > 0 ? (trafficUsed / quotaBytes) * 100 : 0;
   const usedText = trafficUsed > 0 ? fmtBytes(trafficUsed) : '0B';
-  // 月度费用（价格口径对齐参考面板）：>0 求和显示；全为 -1（免费）显示「免费」；
-  // 全为 0（未填写，不显示）则显示 '—'。
+  // 月度费用：优先用服务端按标准货币折算、再按访客「显示币种」换算的总价；
+  // 无 billing 数据时回退为分币种并列（避免把 ¥/$/€ 混加成一个数）。
+  // 免费口径：价格为 -1 视为免费；全未填写（0）则显示 '—'。
   const priced = ags.filter((a) => typeof a.price === 'number');
   const anyFree = priced.some((a) => a.price! < 0);
-  // 价格类汇总按币种分桶（见 sumByCurrency），不再把 ¥/$/€ 混加成一个数
   const priceParts = sumByCurrency(priced, (a) => a.price);
-  const monthlyCostText = priceParts.length ? joinCurrencyParts(priceParts) : (anyFree ? t('public.free') : '—');
+  const monthlyCostText = billingMoney('monthly_cost')
+    || (priceParts.length ? joinCurrencyParts(priceParts) : (anyFree ? t('public.free') : '—'));
   // 剩余价值 / 总价值：优先用服务端按标准货币折算的结果（billing），
   // 没有折算结果时回退到分币种并列（避免出现「$100 + ¥100」被加成一个数）。
   const remainingParts = sumByCurrency(ags, (a) => a.remaining_value);
@@ -179,6 +181,11 @@ const overviewCards = computed(() => {
   // 平均系统负载（ops 方案）：仅统计有 load1 上报的节点
   const loadValues = ags.map((a) => a.load1).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
   const avgLoad = loadValues.length ? loadValues.reduce((s, v) => s + v, 0) / loadValues.length : null;
+  // 磁盘占用：按容量加权的总占用率（Σ已用 / Σ总量），避免小盘把均值拉偏；
+  // 节点未上报磁盘时不计入，全部无数据则显示 '-'。
+  const diskUsed = sum((a) => a.disk_used || 0);
+  const diskTotal = sum((a) => a.disk_total || 0);
+  const diskPct = diskTotal > 0 ? (diskUsed / diskTotal) * 100 : null;
   const map: Record<string, { label: string; value: string; sub?: string; compact?: boolean; subBig?: boolean; spread?: boolean; boldSub?: boolean; variant: 'default' | 'success' | 'danger' | 'warning'; icon?: Component; tooltip?: string; valueTone?: 'success' | 'warning' | 'danger'; valueParts?: { text: string; cls?: string }[] }> = {
     online: { label: t('public.online'), value: String(o?.online ?? '-'), variant: 'success', valueTone: 'success', icon: markRaw(Wifi), tooltip: tipNames(ags.filter((a) => a.online)) },
     offline: { label: t('public.offline'), value: String(o?.offline ?? '-'), variant: 'danger', valueTone: 'danger', icon: markRaw(Wifi), tooltip: tipNames(ags.filter((a) => !a.online)) },
@@ -190,7 +197,17 @@ const overviewCards = computed(() => {
     // i18n 文案，导致 ops 方案里出现两张一模一样的「高负载」卡。
     // 这里改为各节点 load1 的均值。
     load: { label: t('public.avgLoad'), value: avgLoad != null ? avgLoad.toFixed(2) : '-', variant: 'default', icon: markRaw(DashboardOne), tooltip: tipTop(ags, (a) => a.load1 != null ? a.load1.toFixed(2) : null) },
-    disk: { label: t('public.diskUsage'), value: '-', variant: 'default', icon: markRaw(HardDisk) },
+    disk: {
+      label: t('public.diskUsage'),
+      value: diskPct != null ? `${diskPct.toFixed(1)}%` : '-',
+      sub: diskTotal > 0 ? `${fmtBytes(diskUsed)} / ${fmtBytes(diskTotal)}` : undefined,
+      variant: 'default',
+      icon: markRaw(HardDisk),
+      tooltip: tipTop(ags, (a) => {
+        const pct = a.disk_pct ?? (a.disk_total && a.disk_total > 0 ? ((a.disk_used || 0) / a.disk_total) * 100 : null);
+        return pct != null ? `${pct.toFixed(1)}%` : null;
+      }),
+    },
     net: { label: t('public.netRate'), ...liveTraffic },
     swap: { label: t('public.swap'), value: '-', variant: 'default', icon: markRaw(Memory) },
     // 总即时流量（2026-10-12 用户指定）：替换原「运行时间(uptime)」占位卡
@@ -222,6 +239,7 @@ const overviewCards = computed(() => {
       // 数值大的一行加粗：下行累计更大时副行加粗
       boldSub: totalRx > totalTx,
       variant: 'default',
+      icon: markRaw(TransferData),
       tooltip: tipTop(ags, (a) => {
         const up = a.net_tx_month || 0, down = a.net_rx_month || 0;
         return up + down > 0 ? `↑${fmtBytes(up)} ↓${fmtBytes(down)}` : null;
@@ -261,7 +279,9 @@ const overviewCards = computed(() => {
     merchant: { label: t('public.merchants'), value: String(new Set(state.agents.map((a) => a.merchant).filter(Boolean)).size), variant: 'default', icon: markRaw(Server), tooltip: tipList([...new Set(state.agents.map((a) => a.merchant).filter(Boolean))] as string[]) },
     gpu: { label: t('public.gpu'), value: '-', variant: 'default', icon: markRaw(Cpu) },
   };
-  const keys = cardSchemeKeys();
+  const keys = [...cardSchemeKeys()];
+  // 剩余价值卡固定在顶部总览的第一张：原先放在快捷统计行，用户要求移到顶部。
+  if (!keys.includes('remaining')) keys.unshift('remaining');
   const cols = Math.min(keys.length, 4);
   return { items: keys.map((k) => map[k]).filter(Boolean), cols };
 });
@@ -464,18 +484,6 @@ function billingTitle(field: BillingField): string | undefined {
   return rows.length ? rows.join('\n') : undefined;
 }
 
-// 快捷统计卡片（对齐玻璃拟态设计首页统计卡）：图标 + 数值 + 标签，玻璃卡样式。
-const QUICK_ICONS = {
-  fav: markRaw(Star),
-  total: markRaw(Server),
-  offline: markRaw(Wifi),
-  highload: markRaw(SpeedOne),
-  expiring: markRaw(Time),
-  remaining: markRaw(Wallet),
-};
-function quickIcon(key: string) {
-  return (QUICK_ICONS as Record<string, unknown>)[key];
-}
 type QuickStat = {
   key: string;
   label: string;
@@ -488,21 +496,12 @@ const quickFilters = computed<QuickStat[]>(() => {
   // 语义（2026-12-05）：「**当前分组内**的节点数」，不随自身点击（activeQuick）变化 ——
   // 点击它只筛选下方列表，卡片数字不动。与顶部卡「只跟随分组」口径一致。
   const ags = scopedAgents.value;
-  const remainingParts = sumByCurrency(ags, (a) => a.remaining_value);
   return [
     { key: 'fav', label: t('public.favorites'), count: ags.filter((a) => isFavoriteNode(a.id)).length },
     { key: 'total', label: t('public.totalAgents'), count: ags.length },
     { key: 'offline', label: t('public.offline'), count: ags.filter((a) => !a.online).length },
     { key: 'highload', label: t('public.highLoad'), count: ags.filter((a) => (a.cpu_percent ?? a.cpu ?? 0) >= 80).length },
     { key: 'expiring', label: t('public.expiring'), count: ags.filter((a) => a.expire_at && new Date(a.expire_at).getTime() - Date.now() < 30 * 864e5).length },
-    {
-      key: 'remaining',
-      label: t('public.remainingValue'),
-      count: 0,
-      value: billingMoney('remaining_value') || (remainingParts.length ? joinCurrencyParts(remainingParts) : '—'),
-      title: billingTitle('remaining_value') || (remainingParts.length ? remainingParts.join(' / ') : undefined),
-      filterable: false,
-    },
   ];
 });
 const activeQuick = ref<string | null>(null);
@@ -628,32 +627,12 @@ const announcement = computed(() => {
         />
       </div>
 
-      <!-- 快捷统计卡：与下方「分组 Tabs」同高——tabs 容器 = p-[3px]×2 + 按钮 h-8 = 38px，
-           故卡片固定 h-[38px]，字号也对齐 tabs 的 text-sm -->
-      <div class="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-        <button
-          v-for="q in quickFilters"
-          :key="q.key"
-          class="glass group flex h-[38px] min-w-0 items-center gap-2 px-2.5 text-left transition-all"
-          :class="[
-            activeQuick === q.key ? 'ring-1 ring-sky-400/70' : '',
-            q.filterable === false ? 'cursor-default' : 'hover:ring-1 hover:ring-slate-500/40',
-          ]"
-          :title="q.title"
-          @click="onQuickClick(q)"
-        >
-          <component :is="quickIcon(q.key)" :size="15" class="shrink-0 text-secondary" />
-          <span class="min-w-0 flex-1 truncate text-sm text-secondary">{{ q.label }}</span>
-          <span class="shrink-0 max-w-[65%] truncate text-sm font-semibold leading-none tabular-nums text-content">{{ q.value ?? q.count }}</span>
-        </button>
-      </div>
-
       <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex items-center gap-2">
           <!-- 搜索：图标按钮（点击展开/收起输入框，Esc 收起） -->
           <button
             class="flex h-7 w-7 items-center justify-center rounded-lg border"
-            :class="searchOpen || searchInput ? 'border-sky-500 bg-sky-500/20 text-content' : 'border-slate-700 text-slate-400 hover:border-slate-500'"
+            :class="searchOpen || searchInput ? 'border-sky-500 bg-sky-500/20 text-content' : 'border-[var(--border-control)] text-slate-400 hover:border-slate-500'"
             :title="t('public.search')"
             @click="toggleSearch"
           >
@@ -675,7 +654,7 @@ const announcement = computed(() => {
             v-for="o in LAYOUT_OPTS"
             :key="o.key"
             class="flex h-7 w-7 items-center justify-center rounded-lg border"
-            :class="state.layout === o.key ? 'border-sky-500 bg-sky-500/20 text-content' : 'border-slate-700 text-slate-400 hover:border-slate-500'"
+            :class="state.layout === o.key ? 'border-sky-500 bg-sky-500/20 text-content' : 'border-[var(--border-control)] text-slate-400 hover:border-slate-500'"
             :title="t(o.label)"
             @click="setLayout(o.key)"
           >
@@ -687,7 +666,7 @@ const announcement = computed(() => {
             v-for="o in TEMPLATE_OPTS"
             :key="o.key"
             class="flex h-7 w-7 items-center justify-center rounded-lg border"
-            :class="state.template === o.key ? 'border-sky-500 bg-sky-500/20 text-content' : 'border-slate-700 text-slate-400 hover:border-slate-500'"
+            :class="state.template === o.key ? 'border-sky-500 bg-sky-500/20 text-content' : 'border-[var(--border-control)] text-slate-400 hover:border-slate-500'"
             :title="t(o.label)"
             @click="setTemplate(o.key)"
           >
@@ -700,7 +679,7 @@ const announcement = computed(() => {
               v-for="o in COLS_OPTS"
               :key="o.key"
               class="flex h-7 w-7 items-center justify-center rounded-lg border"
-              :class="listCols === o.key ? 'border-sky-500 bg-sky-500/20 text-content' : 'border-slate-700 text-slate-400 hover:border-slate-500'"
+              :class="listCols === o.key ? 'border-sky-500 bg-sky-500/20 text-content' : 'border-[var(--border-control)] text-slate-400 hover:border-slate-500'"
               :title="t(o.label)"
               @click="setListCols(o.key)"
             >
@@ -722,34 +701,48 @@ const announcement = computed(() => {
           <!-- 离线节点后置（纯排序偏好，不改数据） -->
           <button
             class="flex h-7 items-center rounded-lg border px-2 text-xs"
-            :class="offlineLast ? 'border-sky-500 bg-sky-500/20 text-content' : 'border-slate-700 text-slate-400 hover:border-slate-500'"
+            :class="offlineLast ? 'border-sky-500 bg-sky-500/20 text-content' : 'border-[var(--border-control)] text-slate-400 hover:border-slate-500'"
             :title="t('public.offlineLast')"
             @click="toggleOfflineLast"
           >↓</button>
         </div>
       </div>
 
-      <!-- 分组 Tabs：对齐玻璃拟态设计的 segmented tabs——浅槽（bg-muted + p-[3px] +
-           rounded-lg）内嵌分段按钮，选中项是「浅/深色块 + 细边框 + 主文字色」，
-           而不是每个标签独立的毛玻璃卡片。 -->
-      <div
-        v-if="groupTabs.length > 1"
-        class="mb-3 inline-flex w-fit flex-wrap items-center justify-center gap-0 rounded-lg p-[3px]"
-        :style="{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }"
-      >
-        <button
-          v-for="g in groupTabs"
-          :key="g.key"
-          type="button"
-          class="relative inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-2.5 text-sm font-medium transition-colors hover-inner"
-          :style="selectedGroup === g.key
-            ? { backgroundColor: 'var(--bg-secondary)', borderColor: 'var(--border-divider)', color: 'var(--text-primary)' }
-            : undefined"
-          @click="setGroup(g.key)"
+      <!-- 分组 Tabs + 快捷统计：对齐 Glassmorphism 首页工具栏——同一行，
+           左侧分组分段控件，右侧紧凑的内联统计（label + count）。 -->
+      <div class="mb-3 flex flex-wrap items-center gap-2">
+        <div
+          v-if="groupTabs.length > 1"
+          class="range-seg"
+          role="tablist"
+          :aria-label="t('public.groups')"
         >
-          <span class="truncate">{{ g.label }}</span>
-          <span class="tabular-nums opacity-70">{{ g.count }}</span>
-        </button>
+          <button
+            v-for="g in groupTabs"
+            :key="g.key"
+            type="button"
+            role="tab"
+            :aria-selected="selectedGroup === g.key"
+            :class="{ 'is-active': selectedGroup === g.key }"
+            @click="setGroup(g.key)"
+          >
+            <span class="truncate">{{ g.label }}</span>
+            <span class="ml-1 tabular-nums opacity-70">{{ g.count }}</span>
+          </button>
+        </div>
+        <div class="range-seg" role="group" :aria-label="t('public.quickStats')">
+          <button
+            v-for="q in quickFilters"
+            :key="q.key"
+            type="button"
+            :class="{ 'is-active': activeQuick === q.key }"
+            :title="q.title"
+            @click="onQuickClick(q)"
+          >
+            <span>{{ q.label }}</span>
+            <span class="ml-1 font-semibold tabular-nums" :style="{ color: 'var(--text-primary)' }">{{ q.value ?? q.count }}</span>
+          </button>
+        </div>
       </div>
 
       <Loading v-if="!state.initialized && state.loading" />

@@ -12,15 +12,20 @@ if (!fs.existsSync(assetsDir)) {
   process.exit(0);
 }
 
-function patchBlock(css, selectorRegex) {
-  return css.replace(selectorRegex, (m, body) => {
+/**
+ * 扫描所有规则块：凡是有 -webkit-backdrop-filter 但缺标准 backdrop-filter 的，
+ * 按 webkit 声明的值补回标准属性（Tailwind v4 / Lightning CSS 的低级化产物
+ * 会只剩 -webkit- 前缀，headless Chrome 读取时标准属性仍为外层值）。
+ * 原实现只匹配 `.glass` 单选择器，导致 `.glass.stat-surface` 覆盖规则漏补。
+ */
+function patchAllBlocks(css) {
+  return css.replace(/([^{}]+)\{([^{}]*)\}/g, (m, sel, body) => {
     if (!/webkit-backdrop-filter/i.test(body)) return m;
     if (/[^-]backdrop-filter\s*:/i.test(body)) return m;
     const webkitLine = body.match(/(-webkit-backdrop-filter\s*:[^;]+);?/);
     if (!webkitLine) return m;
     const value = webkitLine[1].replace(/-webkit-backdrop-filter\s*:\s*/, '').replace(/\s*!important\s*$/, '').trim();
-    const newBody = body.replace(/(-webkit-backdrop-filter\s*:[^;]+;?)/, `backdrop-filter: ${value} !important;\n  $1`);
-    const sel = m.match(/^([^{]+)\{/)[1];
+    const newBody = body.replace(/(-webkit-backdrop-filter\s*:[^;]+;?)/, `backdrop-filter: ${value} !important;\n  ${webkitLine[1]};`);
     return `${sel}{${newBody}}`;
   });
 }
@@ -32,8 +37,8 @@ for (const f of files) {
   let css = fs.readFileSync(p, 'utf8');
   const before = css;
 
-  // Patch .glass（不包括 [data-theme="light"] .glass 等变体）
-  css = patchBlock(css, /(?<![.\w-])\.glass\s*\{([\s\S]*?)\}/g);
+  // 补全所有仅剩 -webkit-backdrop-filter 的规则（.glass、.stat-surface 等）
+  css = patchAllBlocks(css);
 
   if (css !== before) {
     fs.writeFileSync(p, css);

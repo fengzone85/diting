@@ -350,7 +350,7 @@ async function save() {
       v-else
       class="flex min-h-[220px] flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-700 text-sm text-muted"
     >
-      <GridFour :size="26" class="text-slate-600" />
+      <GridFour :size="26" class="text-muted" />
       <span>{{ t('dashboard.layoutEmpty') }}</span>
       <button
         class="btn-ghost px-3 py-1.5 text-xs"

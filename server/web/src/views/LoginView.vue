@@ -93,13 +93,13 @@ async function submit() {
         <button
           type="button"
           class="rounded-md py-1.5 text-sm transition"
-          :class="tab === 'password' ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'"
+          :class="tab === 'password' ? 'bg-sky-500/20 text-content ring-1 ring-sky-500' : 'text-slate-400 hover:text-slate-200'"
           @click="switchTab('password')"
         >{{ t('login.tabPassword') }}</button>
         <button
           type="button"
           class="rounded-md py-1.5 text-sm transition"
-          :class="tab === 'token' ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'"
+          :class="tab === 'token' ? 'bg-sky-500/20 text-content ring-1 ring-sky-500' : 'text-slate-400 hover:text-slate-200'"
           @click="switchTab('token')"
         >{{ t('login.tabToken') }}</button>
       </div>

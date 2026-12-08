@@ -239,7 +239,7 @@ onMounted(() => {
             <span class="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[11px] text-emerald-300">{{ t('sessions.trustedDevice') }}</span>
             {{ t('sessions.expiresAt') }}：{{ fmtDateTime(s.expires_at) }}
           </div>
-          <div class="font-mono text-[11px] text-slate-600">{{ s.id }}</div>
+          <div class="font-mono text-[11px] text-muted">{{ s.id }}</div>
         </div>
         <button
           class="mt-2 rounded border border-rose-500/40 px-2 py-1 text-xs text-rose-300 hover:bg-rose-500/10 disabled:opacity-50"

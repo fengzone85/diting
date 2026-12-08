@@ -87,7 +87,7 @@ const valueWeight = computed(() =>
   spreadOn ? (props.boldSub ? 'font-normal' : 'font-semibold') : (isSm ? '' : ''));
 const subClass = spreadOn ? 'text-sm' : (isSm ? 'text-xs' : (props.subBig ? 'text-base' : 'text-xs'));
 const subWeight = computed(() =>
-  spreadOn ? (props.boldSub ? 'font-semibold' : 'font-normal') : '');
+  spreadOn ? (props.boldSub ? 'font-semibold' : 'font-normal') : (isSm ? 'font-medium' : ''));
 
 // 数值色：仅 sm 档生效（后台 md 卡保持原样）。不传则为空 = 保持 text-content。
 // 用 .num-* 而非 .text-*：亮色玻璃卡底比气泡底更亮，全局语义 token 在其上对比度不足

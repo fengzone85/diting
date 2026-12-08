@@ -17,65 +17,110 @@
   /* 信息色：上游 --info oklch(0.68 0.13 230)，用于「ETA 预测 / 提示」这类中性强调，
      此前组件里用 text-sky-300 硬编码（靠 [data-theme=light] [class*=] 补救亮色）。 */
   --info: #5eb8f0;
+  /* 主操作色：对齐 Glassmorphism 的中性 primary；品牌色只用于选中/链接 */
+  --primary: #e5e7eb;
+  --primary-foreground: #27282d;
+  --primary-hover: #f3f4f6;
+  /* 语义实心元素的前景配对 */
+  --success-foreground: #05070b;
+  --warning-foreground: #05070b;
+  --danger-foreground: #05070b;
+  --info-foreground: #05070b;
+  /* 简约卡迷你趋势线（NodeCard）：按指标区分的分类色，亮色下切换为深色档 */
+  --spark-cpu: #5cb6a5;
+  --spark-load: #ffce5c;
+  --spark-io-read: #4ea5d9;
+  --spark-io-write: #ff9f59;
+  --spark-mem: #6c9eff;
+  --spark-temp: #ff7a59;
+  --spark-swap: #a06bff;
+  --spark-net: #4dd591;
+  /* 探针延迟/丢包信号条：1 最好 → 5 最差 */
+  --signal-1: #059669;
+  --signal-2: #4ade80;
+  --signal-3: #a3e635;
+  --signal-4: #facc15;
+  --signal-5: #f43f5e;
   --border: rgb(255 255 255 / 0.10);
 
   /* 毛玻璃预设（data-glass 控制），默认 emerald。
-     设计意图：卡片默认 80% 不透明（仅透出 20% 背景，配合内置背景可在透明态下清晰阅读），
-     鼠标悬停再加深至 90%。 */
-  --glass-tint: #0a0e16cc;                            /* 暗色卡片 默认 80% 不透明 */
-  --glass-tint-hover: #0a0e16e6;                      /* 悬停 90% 深半透 */
+     数值对齐 Komari Glassmorphism 的 emerald 预设。 */
+  --glass-tint: #0d111ad9;                            /* 暗色卡片 85% 不透明 */
+  --glass-tint-hover: #111827e8;                      /* 悬停 91% */
   --glass-saturate: 145%;
   --glass-blur: 14px;
-  --glass-border: #ffffff2e;                          /* 上游 --glass-dark-border */
-  --glass-shadow: 0 8px 30px #0000007a;               /* 上游 --glass-dark-shadow */
+  --glass-border: #ffffff2e;
+  --glass-shadow: 0 8px 30px rgb(0 0 0 / 0.48);
+  /* 控件玻璃底：比卡片更实，保证输入框可读 */
+  --glass-control: #101624d9;
   /* 内部胶囊（嵌套毛玻璃，比主卡片更浅更透） */
   --glass-inner-tint: rgb(255 255 255 / 0.06);
   --glass-inner-border: rgb(255 255 255 / 0.12);
+  /* 后台顶栏/侧栏玻璃（对齐 Glassmorphism admin 的 58% + blur 18px） */
+  --admin-header-bg: rgb(10 16 25 / 0.58);
+  --admin-sidebar-bg: rgb(10 17 27 / 0.58);
   --radius: 0.625rem;
 }
 
 /* 毛玻璃预设：data-glass 由 useTheme 写入 <html>
-   默认 emerald 预设完全对齐玻璃拟态主题 暗色配方 */
+   默认 emerald 预设对齐 Komari Glassmorphism 暗色配方 */
 [data-glass="emerald"] {
-  --glass-tint: #0a0e16cc;
-  --glass-tint-hover: #0a0e16e6;
+  --glass-tint: #0d111ad9;
+  --glass-tint-hover: #111827e8;
   --glass-saturate: 145%;
   --glass-blur: 14px;
   --glass-border: #ffffff2e;
-  --glass-shadow: 0 8px 30px #0000007a;
+  --glass-shadow: 0 8px 30px rgb(0 0 0 / 0.48);
+  --glass-control: #101624d9;
 }
-/* 柔和：更低的卡片不透明度 + 更弱饱和 + 更大模糊，整体雾化、阴影更轻 */
+/* 柔和：更高不透明度 + 更轻描边/阴影，整体雾化但不牺牲可读性 */
 [data-glass="soft"] {
-  --glass-tint: #0d1421a6;                            /* 65% 不透明，背景透出更多 */
-  --glass-tint-hover: #0d1421bf;                      /* 75% */
-  --glass-saturate: 110%;
-  --glass-blur: 20px;
-  --glass-border: #ffffff1f;
-  --glass-shadow: 0 6px 20px #00000059;
+  --glass-tint: #111827e6;                            /* 90% 不透明 */
+  --glass-tint-hover: #111827f2;
+  --glass-saturate: 145%;
+  --glass-blur: 14px;
+  --glass-border: #ffffff24;
+  --glass-shadow: 0 8px 26px rgb(0 0 0 / 0.42);
+  --glass-control: #111827e0;
   --glass-inner-tint: rgb(255 255 255 / 0.04);
   --glass-inner-border: rgb(255 255 255 / 0.09);
 }
 
-/* 高对比：接近实心的深底 + 明显描边 + 无模糊 + 紧致阴影，优先可读性 */
+/* 高对比：95% 不透明 + 更强描边/阴影；仍保留玻璃模糊（对齐 Glassmorphism） */
 [data-glass="high-contrast"] {
-  --glass-tint: #05070bf2;                            /* 95% 不透明 */
-  --glass-tint-hover: #05070bf7;
-  --glass-saturate: 100%;
-  --glass-blur: 0px;
-  --glass-border: #ffffff66;
-  --glass-shadow: 0 4px 12px #000000cc;
+  --glass-tint: #020617f2;                            /* 95% 不透明 */
+  --glass-tint-hover: #020617ff;
+  --glass-saturate: 145%;
+  --glass-blur: 14px;
+  --glass-border: #ffffff3d;
+  --glass-shadow: 0 10px 34px rgb(0 0 0 / 0.58);
+  --glass-control: #020617f0;
   --glass-inner-tint: rgb(255 255 255 / 0.10);
   --glass-inner-border: rgb(255 255 255 / 0.28);
 }
 
+/* 红色：半透明深红玻璃 + 红调描边/光晕，透明度对齐 Glassmorphism */
+[data-glass="red"] {
+  --glass-tint: #14070cd9;                            /* 85% 不透明 */
+  --glass-tint-hover: #1a0a12e6;
+  --glass-saturate: 145%;
+  --glass-blur: 14px;
+  --glass-border: #ff8fa32e;
+  --glass-shadow: 0 8px 30px rgb(26 0 9 / 0.48);
+  --glass-control: #1a0a12d9;
+  --glass-inner-tint: rgb(255 143 163 / 0.06);
+  --glass-inner-border: rgb(255 143 163 / 0.14);
+}
+
 /* 午夜：偏深蓝底色 + 蓝调描边与光晕 */
 [data-glass="midnight"] {
-  --glass-tint: #060b1ad9;                            /* 85% 不透明 */
-  --glass-tint-hover: #060b1aeb;
-  --glass-saturate: 130%;
-  --glass-blur: 18px;
-  --glass-border: #4c6fff40;
-  --glass-shadow: 0 12px 40px #00031aa6;
+  --glass-tint: #07111fcc;                            /* 80% 不透明 */
+  --glass-tint-hover: #0b1628e6;
+  --glass-saturate: 145%;
+  --glass-blur: 14px;
+  --glass-border: #60a5fa40;
+  --glass-shadow: 0 8px 34px rgb(0 0 0 / 0.52);
+  --glass-control: #07111fd9;
   --glass-inner-tint: rgb(76 111 255 / 0.08);
   --glass-inner-border: rgb(76 111 255 / 0.22);
 }
@@ -95,16 +140,39 @@
   --border-divider: rgb(68 83 94 / 0.22);
   --accent: #087f5b;                                 /* 上游 --primary */
   --accent-hover: #0b8f68;
-  --success: #079b75;                                /* 上游 --accent-9 */
-  --warning: #ca8a04;
-  --danger: #dc2626;
-  /* 亮色信息色：上游 --info oklch(0.6 0.118 230)，比暗色更深以保证白底可读 */
-  --info: #0284c7;
+  --success: #065f46;                                /* 亮色语义色统一加深：白底 ≥6.1:1 */
+  --warning: #92400e;
+  --danger: #b91c1c;
+  /* 亮色信息色：深天蓝，白底/浅绿卡底 ≥5.6:1 */
+  --info: #075985;
+  --primary: #303239;
+  --primary-foreground: #fafafa;
+  --primary-hover: #3f4147;
+  --success-foreground: #ffffff;
+  --warning-foreground: #ffffff;
+  --danger-foreground: #ffffff;
+  --info-foreground: #ffffff;
+  --spark-cpu: #0f766e;
+  --spark-load: #a16207;
+  --spark-io-read: #0369a1;
+  --spark-io-write: #c2410c;
+  --spark-mem: #3b5bdb;
+  --spark-temp: #b91c1c;
+  --spark-swap: #6d28d9;
+  --spark-net: #047857;
+  --signal-1: #047857;
+  --signal-2: #15803d;
+  --signal-3: #4d7c0f;
+  --signal-4: #a16207;
+  --signal-5: #be123c;
   --border: rgb(68 83 94 / 0.22);
-  --glass-tint: #ffffffad;                            /* 上游亮色卡片 68% 不透明白 */
-  --glass-tint-hover: #ffffffe6;                      /* 悬停 90% 浅半透 */
-  --glass-border: #e2e8f0ad;                          /* 上游 --glass-light-border */
-  --glass-shadow: 0 8px 28px #0f172a2e;               /* 上游 --glass-light-shadow */
+  --admin-header-bg: rgb(248 251 252 / 0.58);
+  --admin-sidebar-bg: rgb(247 250 251 / 0.56);
+  --glass-tint: #f1f5f9bd;                            /* Glassmorphism emerald：74% 冷灰 */
+  --glass-tint-hover: #f8fafccc;
+  --glass-border: #cbd5e199;
+  --glass-shadow: 0 8px 28px rgb(15 23 42 / 0.18);
+  --glass-control: #e2e8f0c2;
   /* 内部胶囊（嵌套毛玻璃，比主卡片更浅更透，对齐上游 --card 68%） */
   --glass-inner-tint: rgb(255 255 255 / 0.55);
   --glass-inner-border: rgb(100 116 139 / 0.30);
@@ -113,58 +181,78 @@
 /* 毛玻璃预设在亮色主题下的覆盖：亮色块定义于预设之后且特异性相同，
    必须用双属性选择器才能让 soft / high-contrast / midnight 在亮色下同样生效 */
 [data-theme="light"][data-glass="soft"] {
-  --glass-tint: #ffffff94;                            /* 58% 不透明，比默认更透 */
-  --glass-tint-hover: #ffffffbf;
-  --glass-border: #e2e8f080;
-  --glass-shadow: 0 4px 16px #0f172a1f;
+  --glass-tint: #f8fafcdb;                            /* 86% 不透明，轻描边/轻阴影 */
+  --glass-tint-hover: #f8fafceb;
+  --glass-border: #cbd5e1a6;
+  --glass-shadow: 0 8px 24px rgb(15 23 42 / 0.12);
+  --glass-control: #f1f5f9e0;
   --glass-inner-tint: rgb(255 255 255 / 0.45);
   --glass-inner-border: rgb(100 116 139 / 0.22);
 }
 
 [data-theme="light"][data-glass="high-contrast"] {
-  --glass-tint: #ffffffff;                            /* 实白底，彻底消除背景干扰 */
-  --glass-tint-hover: #ffffffff;
-  --glass-border: #94a3b880;
-  --glass-shadow: 0 2px 8px #0f172a33;
+  --glass-tint: #f8fafcf2;                            /* 95% 不透明 + 强描边 */
+  --glass-tint-hover: #f8fafcff;
+  --glass-border: #cbd5e1cc;
+  --glass-shadow: 0 10px 30px rgb(2 6 23 / 0.20);
+  --glass-control: #f1f5f9f2;
   --glass-inner-tint: rgb(241 245 249 / 0.85);
   --glass-inner-border: rgb(71 85 105 / 0.45);
 }
 
+[data-theme="light"][data-glass="red"] {
+  --glass-tint: #fff1f2bd;                            /* 74% 玫瑰冷白 */
+  --glass-tint-hover: #fff7f8cc;
+  --glass-border: #fecdd3a6;
+  --glass-shadow: 0 8px 28px rgb(136 19 55 / 0.18);
+  --glass-control: #fdf2f4c2;
+  --glass-inner-tint: rgb(255 255 255 / 0.55);
+  --glass-inner-border: rgb(190 18 60 / 0.18);
+}
+
 [data-theme="light"][data-glass="midnight"] {
-  --glass-tint: #e8edf7e6;                            /* 亮色下的冷灰蓝（午夜色的亮色对应） */
-  --glass-tint-hover: #eef2f9f2;
-  --glass-border: #4c6fff3d;
-  --glass-shadow: 0 10px 32px #1e293b38;
+  --glass-tint: #eaf4ffcc;                            /* 80% 冷蓝白 */
+  --glass-tint-hover: #f3f8ffe6;
+  --glass-border: #c7ddff99;
+  --glass-shadow: 0 8px 30px rgb(30 64 175 / 0.18);
+  --glass-control: #eaf4ffe0;
   --glass-inner-tint: rgb(76 111 255 / 0.06);
   --glass-inner-border: rgb(76 111 255 / 0.18);
 }
 
-[data-theme="light"] body {
-  /* 对齐玻璃拟态设计亮色 aurora：浅冷白底 + 紫/粉/青柔光，让 68% 半透明白卡
-     透出色彩层次（原先单一极淡青光晕几乎看不出）。与 BG_LIGHT_FALLBACK 同色系。 */
-  background:
-    radial-gradient(ellipse 68% 58% at 10% 0%, rgb(167 139 250 / .30), transparent 70%),
-    radial-gradient(ellipse 58% 50% at 92% 8%, rgb(244 114 182 / .22), transparent 68%),
-    radial-gradient(ellipse 62% 55% at 85% 96%, rgb(103 232 249 / .30), transparent 70%),
-    radial-gradient(ellipse 55% 48% at 4% 88%, rgb(199 210 254 / .34), transparent 70%),
-    #eef2f9;
-  background-attachment: fixed;
-  color: var(--text-primary);
+/* 玻璃预设接管玻璃内文字/次文字与页头玻璃底（对齐 Glassmorphism） */
+[data-glass="emerald"] { --glass-text: #f8fafc; --glass-muted-text: #d6dae4; --glass-header: #0b1020d9; }
+[data-glass="soft"] { --glass-text: #f8fafc; --glass-muted-text: #cbd5e1; --glass-header: #0f172ae6; }
+[data-glass="high-contrast"] { --glass-text: #ffffff; --glass-muted-text: #e5e7eb; --glass-header: #020617f2; }
+[data-glass="midnight"] { --glass-text: #eaf2ff; --glass-muted-text: #c7d2fe; --glass-header: #07111fd9; }
+[data-glass="red"] { --glass-text: #f7f7f8; --glass-muted-text: #d4d4d8; --glass-header: #1a0a12d9; }
+[data-theme="light"][data-glass="emerald"] { --glass-text: #10151c; --glass-muted-text: #374151; --glass-header: #e2e8f0bd; }
+[data-theme="light"][data-glass="soft"] { --glass-text: #14151a; --glass-muted-text: #4b5563; --glass-header: #f1f5f9e0; }
+[data-theme="light"][data-glass="high-contrast"] { --glass-text: #080b12; --glass-muted-text: #1f2937; --glass-header: #f1f5f9f2; }
+[data-theme="light"][data-glass="midnight"] { --glass-text: #0f172a; --glass-muted-text: #334155; --glass-header: #eaf4ffd9; }
+[data-theme="light"][data-glass="red"] { --glass-text: #1c1c1f; --glass-muted-text: #444449; --glass-header: #fdf2f4c2; }
+
+/* 暗色卡片：中性玻璃，不做 per-palette 染色。
+   卡片颜色由各 palette 的背景光晕透过 50% 透明底自然形成；hover 纯黑。 */
+html:not([data-theme="light"]) .glass {
+  background-color: #3a415080 !important;
+}
+html:not([data-theme="light"]) .glass:hover {
+  background-color: #0a0a0b !important;
 }
 
 [data-theme="light"] .glass {
   background-color: var(--glass-tint) !important;
-  border-color: rgb(100 116 139 / 0.10) !important;   /* 默认几乎不可见边框 */
-  box-shadow: 0 2px 10px rgb(15 23 42 / 0.04);
+  border-color: var(--glass-border) !important;
+  box-shadow: var(--glass-shadow);
 }
+/* 亮色也只在 hover 时换底色，边框/阴影/位置保持不变 */
 [data-theme="light"] .glass:hover {
   background-color: var(--glass-tint-hover) !important;
-  border-color: var(--glass-border) !important;
-  box-shadow: 0 12px 38px rgb(15 23 42 / 0.20);
 }
 
 [data-theme="light"] .card-hover:hover {
-  box-shadow: 0 12px 38px rgb(15 23 42 / 0.20);
+  box-shadow: var(--glass-shadow);
 }
 
 /* 旧版卡片在亮色下：进度条/徽章/探针底色需加深，避免白底白边看不清 */
@@ -201,8 +289,9 @@
 [data-theme="light"] [class*="text-sky-300"],
 [data-theme="light"] [class*="text-sky-400"],
 [data-theme="light"] [class*="text-sky-200"] { color: var(--info) !important; }
-[data-theme="light"] [class*="bg-sky-100"],
-[data-theme="light"] [class*="bg-sky-400"] { background-color: color-mix(in srgb, var(--accent) 14%, transparent) !important; color: var(--accent-foreground); }
+/* 仅处理精确的浅色 chip 类名。不能用 [class*="bg-sky-400"]：
+   它会连 hover:bg-sky-400 一起匹配，把亮色主按钮的实心底改成 14% 透明。 */
+[data-theme="light"] [class~="bg-sky-100"] { background-color: color-mix(in srgb, var(--accent) 14%, transparent) !important; color: var(--text-primary); }
 [data-theme="light"] [class*="text-white"] { color: var(--text-primary) !important; }
 [data-theme="light"] input[class*="bg-slate-900"] { color: var(--text-primary) !important; }
 [data-theme="light"] .text-muted-foreground { color: var(--text-secondary) !important; }
@@ -270,12 +359,29 @@
 .text-warning { color: var(--warning); }
 .text-danger { color: var(--danger); }
 .text-info { color: var(--info); }
-/* 卡片上的数值文字专用（2026-12-06）：亮色玻璃卡底（#f1f5f9）比气泡底更亮，
-   全局语义 token 在其上对比度不足 —— 实测 success 3.22、warning 2.68，均低于
-   WCAG AA 4.5（大字需 ≥3，warning 连大字标准都不过）。
-   这里给亮色单独加深，不动全局 token（那会影响 13 处描边/底色/进度条）。
-   暗色沿用全局 token（实测 9.15 / 11.57，达标）—— 必须显式写出，否则 .num-*
-   在暗色下无定义、数值会退回默认色。 */
+.bg-success { background-color: var(--success); color: var(--success-foreground); }
+.bg-warning { background-color: var(--warning); color: var(--warning-foreground); }
+.bg-danger { background-color: var(--danger); color: var(--danger-foreground); }
+.bg-info { background-color: var(--info); color: var(--info-foreground); }
+/* 语义色类统一走 token：同一语义（成功/警告/危险/提示）不再因 Tailwind 档位
+   或明暗模式不同而出现多套色值。用 ~= 精确匹配类名，避免误伤 hover:text-*。 */
+[data-palette] [class~="text-emerald-200"],
+[data-palette] [class~="text-emerald-300"],
+[data-palette] [class~="text-emerald-400"],
+[data-palette] [class~="text-emerald-700"] { color: var(--success) !important; }
+[data-palette] [class~="text-amber-200"],
+[data-palette] [class~="text-amber-300"],
+[data-palette] [class~="text-amber-400"],
+[data-palette] [class~="text-amber-700"] { color: var(--warning) !important; }
+[data-palette] [class~="text-rose-200"],
+[data-palette] [class~="text-rose-300"],
+[data-palette] [class~="text-rose-400"] { color: var(--danger) !important; }
+[data-palette] [class~="text-sky-200"],
+[data-palette] [class~="text-sky-300"],
+[data-palette] [class~="text-sky-400"] { color: var(--info) !important; }
+[data-palette] [class~="text-cyan-700"] { color: var(--info) !important; }
+/* 卡片上的数值文字专用：统一走语义 token，亮暗两套 token 均已按 WCAG AA 校准，
+   不再为亮色单独写死数值（避免同一语义出现两套色值）。 */
 .num-success { color: var(--success); }
 .num-warning { color: var(--warning); }
 .num-danger { color: var(--danger); }
@@ -283,15 +389,37 @@
    动态拼接，扫描不到 class 名，故这三条在构建产物里曾整组丢失（暗色数值退回默认色）。
    加 @source inline 显式声明，让它们始终保留。 */
 @source inline("num-success num-warning num-danger");
-[data-theme="light"] .num-success { color: #065f46; }
-[data-theme="light"] .num-warning { color: #92400e; }
-[data-theme="light"] .num-danger { color: #b91c1c; }
 /* 状态底色（带透明度）：替代 bg-red-500/28 这类硬编码，用 color-mix 跟随 token。
    28/22/18 三档对应原 bg-red-500/28、bg-amber-500/22、bg-emerald-500/18 的观感。 */
 .bg-danger-soft { background-color: color-mix(in srgb, var(--danger) 28%, transparent); }
 .bg-warning-soft { background-color: color-mix(in srgb, var(--warning) 22%, transparent); }
 .bg-success-soft { background-color: color-mix(in srgb, var(--success) 18%, transparent); }
 .bg-info-soft { background-color: color-mix(in srgb, var(--info) 15%, transparent); }
+/* 组件大量使用 bg-emerald/amber/rose/sky-500 的透明度变体；这些类在 Tailwind
+   v4 里是默认色板的静态色，不跟随 --accent/--success 等 token。这里按原透明度
+   重映射到语义 token，使同一语义在四套配色下保持同一色系。
+   用 ~= 精确匹配，避免把 hover:bg-* 变成常驻背景。 */
+[data-palette] [class~="bg-emerald-500/10"] { background-color: color-mix(in srgb, var(--success) 10%, transparent) !important; }
+[data-palette] [class~="bg-emerald-500/15"] { background-color: color-mix(in srgb, var(--success) 15%, transparent) !important; }
+[data-palette] [class~="bg-emerald-500/20"] { background-color: color-mix(in srgb, var(--success) 20%, transparent) !important; }
+[data-palette] [class~="bg-emerald-600/30"] { background-color: color-mix(in srgb, var(--success) 30%, transparent) !important; }
+[data-palette] [class~="bg-emerald-400/80"] { background-color: color-mix(in srgb, var(--success) 80%, transparent) !important; }
+[data-palette] [class~="bg-amber-500/10"] { background-color: color-mix(in srgb, var(--warning) 10%, transparent) !important; }
+[data-palette] [class~="bg-amber-500/15"] { background-color: color-mix(in srgb, var(--warning) 15%, transparent) !important; }
+[data-palette] [class~="bg-amber-500/20"] { background-color: color-mix(in srgb, var(--warning) 20%, transparent) !important; }
+[data-palette] [class~="bg-amber-600/30"] { background-color: color-mix(in srgb, var(--warning) 30%, transparent) !important; }
+[data-palette] [class~="bg-rose-500/10"] { background-color: color-mix(in srgb, var(--danger) 10%, transparent) !important; }
+[data-palette] [class~="bg-rose-500/15"] { background-color: color-mix(in srgb, var(--danger) 15%, transparent) !important; }
+[data-palette] [class~="bg-rose-500/20"] { background-color: color-mix(in srgb, var(--danger) 20%, transparent) !important; }
+[data-palette] [class~="bg-sky-500/5"] { background-color: color-mix(in srgb, var(--accent) 5%, transparent) !important; }
+[data-palette] [class~="bg-sky-500/10"] { background-color: color-mix(in srgb, var(--accent) 10%, transparent) !important; }
+[data-palette] [class~="bg-sky-500/15"] { background-color: color-mix(in srgb, var(--accent) 15%, transparent) !important; }
+[data-palette] [class~="bg-sky-500/20"] { background-color: color-mix(in srgb, var(--accent) 20%, transparent) !important; }
+[data-palette] [class~="border-sky-500/30"] { border-color: color-mix(in srgb, var(--accent) 30%, transparent) !important; }
+[data-palette] [class~="border-sky-500/40"] { border-color: color-mix(in srgb, var(--accent) 40%, transparent) !important; }
+/* 同一元素同时是 sky 软底 + sky 文字时（提示条/选中 chip），底色已是 accent，
+   文字统一用主文字色，避免出现「绿色底 + 蓝色字」的语义混用。 */
+[data-palette] [class*="bg-sky-500/"][class*="text-sky-"] { color: var(--text-primary) !important; }
 /* 状态描边（.border-*-soft）定义在 .glass 规则之后 —— 见文件中部「毛玻璃卡片」段下方。
    原因：.glass 用 `border` 简写 + !important，同为 !important 时按源码顺序决胜，
    语义描边必须排在 .glass 之后才能生效（实测：放在前面会被 .glass 覆盖成
@@ -333,7 +461,7 @@
    宽度/外边距仍由模板 utilities 提供（本规则无层叠层，会压过 utilities 的同名属性）。 */
 .field-control {
   border: 1px solid var(--border-divider);
-  background: var(--glass-inner-tint);
+  background: var(--glass-control, var(--glass-inner-tint));
   color: var(--text-primary);
   border-radius: 0.5rem;
   padding: 0.5rem 0.75rem;
@@ -342,7 +470,7 @@
   outline: none;
   transition: border-color 0.15s ease;
 }
-.field-control:focus { border-color: #38bdf8; }
+.field-control:focus { border-color: var(--accent); }
 .field-control::placeholder { color: var(--text-muted); }
 .field-control:disabled { opacity: 0.45; cursor: not-allowed; }
 /* 原生下拉弹层不继承页面深色底：暗色下白底白字不可读，显式给 option 配对底色 */
@@ -392,7 +520,7 @@ input[type="checkbox"].switch::after {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: linear-gradient(90deg, #0284c7, #38bdf8);
+  background: linear-gradient(90deg, var(--accent), var(--accent-hover));
   opacity: 0;
   transition: opacity 0.25s ease;
 }
@@ -414,7 +542,7 @@ input[type="checkbox"].switch:hover { filter: brightness(1.12); }
 input[type="checkbox"].switch:checked { border-color: transparent; }
 input[type="checkbox"].switch:checked::after { opacity: 1; }
 input[type="checkbox"].switch:checked::before {
-  background: #fff;
+  background: var(--accent-foreground);
   transform: translateY(-50%) translateX(1.125rem);
 }
 input[type="checkbox"].switch:active::before { width: 1.25rem; }
@@ -517,17 +645,24 @@ body {
    （零模糊成本），仅 hover 单卡时启用轻量 blur(8px) 保留玻璃质感。 */
 .glass {
   background-color: var(--glass-tint, var(--bg-secondary)) !important;
-  border: 1px solid rgb(255 255 255 / 0.06) !important;   /* 默认极淡边框，几乎隐形 */
+  border: 1px solid var(--glass-border, rgb(255 255 255 / 0.06)) !important;
   border-radius: var(--radius, 0.625rem);
-  box-shadow: 0 2px 12px rgb(0 0 0 / 0.06);
-  transition: background-color 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  box-shadow: var(--glass-shadow, 0 2px 12px rgb(0 0 0 / 0.06));
+  backdrop-filter: blur(14px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(145%) !important;
+  transition: background-color 0.18s ease;
 }
+/* 对齐 Glassmorphism：hover 只改变卡片底色，边框/阴影/位置保持不变 */
 .glass:hover {
   background-color: var(--glass-tint-hover, var(--bg-secondary)) !important;
-  border-color: var(--glass-border, var(--border)) !important;
-  backdrop-filter: blur(8px) !important;
-  -webkit-backdrop-filter: blur(8px) !important;
-  box-shadow: 0 12px 38px var(--glass-shadow, rgb(0 0 0 / 0.55));
+}
+/* 玻璃内文字由 data-glass 接管；语义色/强调色不在此覆盖范围内 */
+.glass { color: var(--glass-text, var(--text-primary)); }
+.glass .text-content,
+.glass .text-primary { color: var(--glass-text, var(--text-primary)); }
+.glass .text-muted:not(.text-success):not(.text-warning):not(.text-danger):not(.text-info):not(.text-accent),
+.glass .text-secondary:not(.text-success):not(.text-warning):not(.text-danger):not(.text-info):not(.text-accent) {
+  color: var(--glass-muted-text, var(--text-secondary));
 }
 @supports not ((backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px))) {
   .glass { background-color: var(--bg-secondary) !important; }
@@ -545,26 +680,20 @@ body {
 .glass.border-warning-soft { border-color: color-mix(in srgb, var(--warning) 32%, transparent) !important; }
 .glass.border-danger-soft { border-color: color-mix(in srgb, var(--danger) 32%, transparent) !important; }
 
-/* 顶部小卡片的更透表面（2026-12-06，对齐上游 cardClass 的 bg-background/50 + hover:bg-background）。
-   只作用于前台总览的 sm 档 StatCard；后台 md 档与节点卡片不受影响。
-
-   为什么用 color-mix 降比例而不是写死一个 alpha：--glass-tint 有 9 处取值
-   （4 套预设 × 亮暗，不透明度从 58% 到 95% 不等），写死会让各预设失去差异。
-   用 color-mix 把「当前预设的 tint」按 62% 混透明，等于统一降一档透度而保留预设间的相对关系。
-
-   必须排在 .glass 之后且用双类选择器 —— .glass 的 background-color 带 !important，
-   同为 !important 时按源码顺序决胜（与上方 .border-*-soft 同一原因，见其注释）。 */
-.glass.stat-surface {
-  background-color: color-mix(in srgb, var(--glass-tint, var(--bg-secondary)) 62%, transparent) !important;
+/* 顶部总览卡对齐 Glassmorphism GeneralMetricCard：
+   无边框、无阴影、桌面无模糊，只保留 50% 半透明底和 hover 变色。
+   语义状态仍由数值颜色表达，不再用描边。 */
+.glass.stat-surface,
+.glass.stat-surface:hover,
+.glass.stat-surface.border-success-soft,
+.glass.stat-surface.border-warning-soft,
+.glass.stat-surface.border-danger-soft {
+  border-color: transparent !important;
+  box-shadow: none !important;
+  --stat-card-backdrop: blur(0.01px) saturate(101%);
+  backdrop-filter: var(--stat-card-backdrop) !important;
+  -webkit-backdrop-filter: var(--stat-card-backdrop) !important;
 }
-.glass.stat-surface:hover {
-  background-color: color-mix(in srgb, var(--glass-tint-hover, var(--bg-secondary)) 90%, transparent) !important;
-}
-/* 状态描边降到 16%（方案 2.3.2）：第三批已让数值按状态着色，描边只需作辅助提示。
-   仍是双类选择器 + 排在 .glass 之后。 */
-.glass.stat-surface.border-success-soft { border-color: color-mix(in srgb, var(--success) 16%, transparent) !important; }
-.glass.stat-surface.border-warning-soft { border-color: color-mix(in srgb, var(--warning) 16%, transparent) !important; }
-.glass.stat-surface.border-danger-soft { border-color: color-mix(in srgb, var(--danger) 16%, transparent) !important; }
 
 /* 网络质量探测目标详情浮层：默认只显示「名称 + 平均延迟」，hover / 键盘聚焦才展开。
    用显式选择器而非 Tailwind v4 的命名组变体（其生成 :is(:where(.group/x):hover *) 在
@@ -660,9 +789,66 @@ button.pill-card:disabled { opacity: 0.55; pointer-events: none; }
 .pill-card.is-active,
 .pill-card.is-active:hover {
   background-color: color-mix(in srgb, var(--accent) 20%, var(--glass-tint)) !important;
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--glass-border)) !important;
+  border-color: var(--accent) !important;
   color: var(--text-primary) !important;
   box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+/* 时间范围分段控件：对齐 Glassmorphism 详情页 Tabs（bg-background/50 + 3px 内衬） */
+.range-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0;
+  padding: 3px;
+  border-radius: 8px;
+  background: rgb(10 10 11 / 0.5);
+}
+.range-seg button {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.range-seg button:hover {
+  background: rgb(255 255 255 / 0.05);
+  color: var(--text-primary);
+}
+.range-seg button.is-active,
+.range-seg button.is-active:hover {
+  background: rgb(255 255 255 / 0.045);
+  border-color: rgb(255 255 255 / 0.15);
+  color: var(--text-primary);
+}
+.range-seg button:disabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+[data-theme="light"] .range-seg {
+  background: rgb(255 255 255 / 0.55);
+  box-shadow: inset 0 0 0 1px rgb(100 116 139 / 0.20);
+}
+[data-theme="light"] .range-seg button {
+  color: var(--text-secondary);
+}
+[data-theme="light"] .range-seg button:hover {
+  background: rgb(255 255 255 / 0.5);
+  color: var(--text-primary);
+}
+[data-theme="light"] .range-seg button.is-active,
+[data-theme="light"] .range-seg button.is-active:hover {
+  background: rgb(255 255 255 / 0.85);
+  border-color: rgb(100 116 139 / 0.28);
+  color: var(--text-primary);
 }
 
 /* 上游风格：header 初始透明，滚动后才出现毛玻璃（由 AppHeader 的 isScrolled 控制） */
@@ -671,10 +857,11 @@ button.pill-card:disabled { opacity: 0.55; pointer-events: none; }
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
+/* 不再叠加位移/阴影/accent 边框；hover 视觉统一由 .glass 的底色变化承担 */
 .card-hover:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 38px var(--glass-shadow, rgb(0 0 0 / 0.55));
-  border-color: var(--accent-hover);
+  transform: none;
+  box-shadow: var(--glass-shadow, 0 2px 12px rgb(0 0 0 / 0.06));
+  border-color: var(--glass-border, var(--border));
 }
 
 .status-dot {
@@ -692,6 +879,15 @@ button.pill-card:disabled { opacity: 0.55; pointer-events: none; }
 [data-color-vision="protanopia"] { filter: url(#cv-protanopia); }
 [data-color-vision="deuteranopia"] { filter: url(#cv-deuteranopia); }
 [data-color-vision="tritanopia"] { filter: url(#cv-tritanopia); }
+/* 色觉辅助：除滤镜外增加图案/轮廓冗余编码，避免只靠颜色识别。
+   3–5 级信号条已有 ping-signal-pattern-*，这里补齐 1–2 级。 */
+[data-color-vision] .bg-signal-1 {
+  background-image: repeating-linear-gradient(90deg, transparent 0 2px, rgb(255 255 255 / 0.45) 2px 3px);
+}
+[data-color-vision] .bg-signal-2 {
+  background-image: repeating-linear-gradient(135deg, transparent 0 2px, rgb(255 255 255 / 0.45) 2px 3px);
+}
+[data-color-vision] .status-dot { box-shadow: 0 0 0 1.5px currentColor; }
 /* 降级提示条样式 */
 .cv-banner {
   position: fixed;
@@ -798,10 +994,10 @@ button.pill-card:disabled { opacity: 0.55; pointer-events: none; }
   --bg-surface: #17231f;
   --text-primary: #f5f7fa;
   --text-secondary: #b6c0c9;
-  --text-muted: #7f8a95;
+  --text-muted: #9aa3ad;
   --border: rgb(255 255 255 / 0.10);
   --border-divider: rgb(255 255 255 / 0.10);
-  --border-control: #5f6b76;
+  --border-control: #67737f;
   --accent: #3ccf91;
   --accent-hover: #48d9a0;
   --accent-foreground: #0c1117;
@@ -831,17 +1027,17 @@ button.pill-card:disabled { opacity: 0.55; pointer-events: none; }
   --accent: #067a56;
   --accent-hover: #0b8f68;
   --accent-foreground: #ffffff;
-  --info: #0284c7;
+  --info: #075985;
   --bg-glow-1: rgb(167 139 250 / 0.30);
   --bg-glow-2: rgb(244 114 182 / 0.22);
   --bg-glow-3: rgb(103 232 249 / 0.30);
   --bg-glow-4: rgb(199 210 254 / 0.34);
-  --chart-1: #f472b6;
-  --chart-2: #38bdf8;
-  --chart-3: #a78bfa;
-  --chart-4: #34d399;
-  --chart-5: #fbbf24;
-  --chart-6: #fb7185;
+  --chart-1: #db2777;
+  --chart-2: #0284c7;
+  --chart-3: #7c3aed;
+  --chart-4: #047857;
+  --chart-5: #b45309;
+  --chart-6: #be123c;
 }
 
 /* 柔和 */
@@ -854,7 +1050,7 @@ button.pill-card:disabled { opacity: 0.55; pointer-events: none; }
   --text-muted: #8b9d9f;
   --border: rgb(255 255 255 / 0.12);
   --border-divider: rgb(255 255 255 / 0.12);
-  --border-control: #5f6d74;
+  --border-control: #6b7b82;
   --accent: #5eead4;
   --accent-hover: #7df0dd;
   --accent-foreground: #0d1421;
@@ -877,24 +1073,24 @@ button.pill-card:disabled { opacity: 0.55; pointer-events: none; }
   --bg-surface: #e6f4f1;
   --text-primary: #17252a;
   --text-secondary: #3c4d52;
-  --text-muted: #5b6b70;
+  --text-muted: #52626a;
   --border: rgb(68 83 94 / 0.18);
   --border-divider: rgb(68 83 94 / 0.18);
   --border-control: #728086;
   --accent: #0f766e;
   --accent-hover: #0d8a80;
   --accent-foreground: #ffffff;
-  --info: #0284c7;
+  --info: #075985;
   --bg-glow-1: rgb(94 234 212 / 0.22);
   --bg-glow-2: rgb(45 212 191 / 0.16);
   --bg-glow-3: rgb(153 246 228 / 0.28);
   --bg-glow-4: rgb(204 251 241 / 0.35);
-  --chart-1: #f9a8d4;
-  --chart-2: #7dd3fc;
-  --chart-3: #c4b5fd;
-  --chart-4: #6ee7b7;
-  --chart-5: #fcd34d;
-  --chart-6: #fda4af;
+  --chart-1: #be185d;
+  --chart-2: #0369a1;
+  --chart-3: #6d28d9;
+  --chart-4: #047857;
+  --chart-5: #b45309;
+  --chart-6: #be123c;
 }
 
 /* 高对比 */
@@ -904,7 +1100,7 @@ button.pill-card:disabled { opacity: 0.55; pointer-events: none; }
   --bg-surface: #0f2a1e;
   --text-primary: #fafafa;
   --text-secondary: #c7cdd4;
-  --text-muted: #8b929a;
+  --text-muted: #a1a8b0;
   --border: rgb(255 255 255 / 0.40);
   --border-divider: rgb(255 255 255 / 0.40);
   --border-control: #ffffff66;
@@ -937,17 +1133,17 @@ button.pill-card:disabled { opacity: 0.55; pointer-events: none; }
   --accent: #047857;
   --accent-hover: #036b4f;
   --accent-foreground: #ffffff;
-  --info: #0284c7;
+  --info: #075985;
   --bg-glow-1: transparent;
   --bg-glow-2: transparent;
   --bg-glow-3: transparent;
   --bg-glow-4: transparent;
-  --chart-1: #ec4899;
-  --chart-2: #0ea5e9;
-  --chart-3: #8b5cf6;
-  --chart-4: #22c55e;
-  --chart-5: #f59e0b;
-  --chart-6: #ef4444;
+  --chart-1: #db2777;
+  --chart-2: #0284c7;
+  --chart-3: #7c3aed;
+  --chart-4: #15803d;
+  --chart-5: #b45309;
+  --chart-6: #dc2626;
 }
 
 /* 午夜 */
@@ -955,9 +1151,9 @@ button.pill-card:disabled { opacity: 0.55; pointer-events: none; }
   --bg-primary: #060b1a;
   --bg-secondary: rgb(6 11 26 / 0.85);
   --bg-surface: #16224a;
-  --text-primary: #e8eeff;
-  --text-secondary: #aab8dd;
-  --text-muted: #8394bb;
+  --text-primary: #f2f4f8;
+  --text-secondary: #c7ccd8;
+  --text-muted: #9aa1b2;
   --border: rgb(76 111 255 / 0.25);
   --border-divider: rgb(76 111 255 / 0.25);
   --border-control: #5a74c0;
@@ -981,26 +1177,79 @@ button.pill-card:disabled { opacity: 0.55; pointer-events: none; }
   --bg-primary: #e8edf7;
   --bg-secondary: rgb(232 237 247 / 0.90);
   --bg-surface: #dde6ff;
-  --text-primary: #0f1b33;
-  --text-secondary: #34425c;
-  --text-muted: #56637a;
+  --text-primary: #161a24;
+  --text-secondary: #3f4553;
+  --text-muted: #5f6675;
   --border: rgb(76 111 255 / 0.24);
   --border-divider: rgb(76 111 255 / 0.24);
   --border-control: #6478b1;
   --accent: #3b5bdb;
   --accent-hover: #4c6be8;
   --accent-foreground: #ffffff;
-  --info: #0284c7;
+  --info: #075985;
   --bg-glow-1: rgb(109 139 255 / 0.22);
   --bg-glow-2: rgb(59 91 219 / 0.16);
   --bg-glow-3: rgb(147 197 253 / 0.30);
   --bg-glow-4: rgb(199 210 254 / 0.40);
-  --chart-1: #6d8bff;
+  --chart-1: #3b5bdb;
+  --chart-2: #0369a1;
+  --chart-3: #6d28d9;
+  --chart-4: #047857;
+  --chart-5: #b45309;
+  --chart-6: #be123c;
+}
+
+/* 红色：第五套全站调色板（与高对比玻璃材质解耦） */
+[data-palette="red"] {
+  --bg-primary: #14070c;
+  --bg-secondary: rgb(20 7 12 / 0.82);
+  --bg-surface: #2a111a;
+  --text-primary: #f7f7f8;
+  --text-secondary: #d4d4d8;
+  --text-muted: #9e9ea4;
+  --border: rgb(255 255 255 / 0.12);
+  --border-divider: rgb(255 255 255 / 0.12);
+  --border-control: #9b6b78;
+  --accent: #ef4444;
+  --accent-hover: #f87171;
+  --accent-foreground: #14070c;
+  --info: #5eb8f0;
+  --bg-glow-1: rgb(239 68 68 / 0.34);
+  --bg-glow-2: rgb(190 18 60 / 0.24);
+  --bg-glow-3: rgb(251 113 133 / 0.16);
+  --bg-glow-4: rgb(127 29 29 / 0.20);
+  --chart-1: #f43f5e;
   --chart-2: #38bdf8;
   --chart-3: #a78bfa;
-  --chart-4: #5eead4;
+  --chart-4: #34d399;
   --chart-5: #fbbf24;
   --chart-6: #fb7185;
+}
+
+[data-theme="light"][data-palette="red"] {
+  --bg-primary: #fdf3f4;
+  --bg-secondary: rgb(255 255 255 / 0.68);
+  --bg-surface: #fbe4e8;
+  --text-primary: #1c1c1f;
+  --text-secondary: #444449;
+  --text-muted: #66666c;
+  --border: rgb(190 18 60 / 0.18);
+  --border-divider: rgb(190 18 60 / 0.18);
+  --border-control: #8f5f6b;
+  --accent: #be123c;
+  --accent-hover: #9f1239;
+  --accent-foreground: #ffffff;
+  --info: #075985;
+  --bg-glow-1: rgb(251 113 133 / 0.30);
+  --bg-glow-2: rgb(244 114 182 / 0.20);
+  --bg-glow-3: rgb(254 205 211 / 0.40);
+  --bg-glow-4: rgb(255 228 230 / 0.50);
+  --chart-1: #be123c;
+  --chart-2: #0284c7;
+  --chart-3: #7c3aed;
+  --chart-4: #047857;
+  --chart-5: #b45309;
+  --chart-6: #dc2626;
 }
 
 /* Tailwind v4 色阶重映射：只覆盖实际用到的 slate / sky 档位。
@@ -1011,7 +1260,7 @@ button.pill-card:disabled { opacity: 0.55; pointer-events: none; }
   --color-slate-200: color-mix(in srgb, var(--text-primary) 84%, var(--bg-primary));
   --color-slate-300: color-mix(in srgb, var(--text-primary) 72%, var(--bg-primary));
   --color-slate-400: color-mix(in srgb, var(--text-primary) 58%, var(--bg-primary));
-  --color-slate-500: color-mix(in srgb, var(--text-primary) 44%, var(--bg-primary));
+  --color-slate-500: color-mix(in srgb, var(--text-primary) 50%, var(--bg-primary));
   --color-slate-600: color-mix(in srgb, var(--text-primary) 30%, var(--bg-primary));
   --color-slate-700: color-mix(in srgb, var(--text-primary) 20%, var(--bg-primary));
   --color-slate-800: color-mix(in srgb, var(--text-primary) 12%, var(--bg-primary));
@@ -1022,7 +1271,9 @@ button.pill-card:disabled { opacity: 0.55; pointer-events: none; }
   --color-sky-300: color-mix(in srgb, var(--accent) 40%, var(--bg-primary));
   --color-sky-400: color-mix(in srgb, var(--accent) 64%, var(--bg-primary));
   --color-sky-500: var(--accent);
-  --color-sky-600: color-mix(in srgb, var(--accent) 80%, #000);
+  /* 暗色下实心按钮用浅一档的主色 + 深色前景；80%+黑会与 accent-foreground
+     在午夜配色下只有 4.26:1，达不到 4.5。 */
+  --color-sky-600: color-mix(in srgb, var(--accent) 88%, #fff);
   --color-sky-700: color-mix(in srgb, var(--accent) 65%, #000);
 }
 
@@ -1047,7 +1298,7 @@ button.pill-card:disabled { opacity: 0.55; pointer-events: none; }
   --color-sky-700: color-mix(in srgb, var(--accent) 65%, #000);
 }
 
-/* 页面背景随 palette 变化；高对比预设的 glow 为 transparent，呈现纯色底 */
+/* 页面背景：各 palette 的四角光晕叠在 --bg-primary 上（撤掉壁纸后恢复） */
 body {
   background:
     radial-gradient(ellipse 70% 60% at 12% 6%, var(--bg-glow-1), transparent 70%),
@@ -1056,28 +1307,34 @@ body {
     radial-gradient(ellipse 52% 46% at 6% 92%, var(--bg-glow-4), transparent 70%),
     var(--bg-primary);
   background-attachment: fixed;
-}
-
-[data-theme="light"] body {
-  background:
-    radial-gradient(ellipse 70% 60% at 12% 6%, var(--bg-glow-1), transparent 70%),
-    radial-gradient(ellipse 58% 52% at 90% 12%, var(--bg-glow-2), transparent 68%),
-    radial-gradient(ellipse 62% 56% at 84% 94%, var(--bg-glow-3), transparent 70%),
-    radial-gradient(ellipse 52% 46% at 6% 92%, var(--bg-glow-4), transparent 70%),
-    var(--bg-primary);
-  background-attachment: fixed;
+  color: var(--text-primary);
 }
 
 /* 实心主按钮前景桥接：全站大量 bg-sky-500/600 + text-white 的按钮，
    暗色预设下白字会压在浅主色上；统一改走 --accent-foreground。 */
-[data-palette] [class*="bg-sky-500"],
-[data-palette] [class*="bg-sky-600"] {
+/* 只匹配实心主按钮的精确类名；[class*="bg-sky-500"] 会误伤 bg-sky-500/20
+   这类浅色 chip，把其文字强行改成 accent-foreground（亮色下白字压浅绿）。 */
+[data-palette] [class~="bg-sky-500"],
+[data-palette] [class~="bg-sky-600"] {
   color: var(--accent-foreground) !important;
 }
 
-[data-palette] [class*="bg-sky-500"]:hover,
-[data-palette] [class*="bg-sky-600"]:hover {
+[data-palette] [class~="bg-sky-500"]:hover,
+[data-palette] [class~="bg-sky-600"]:hover {
   color: var(--accent-foreground) !important;
+}
+
+/* P1：主操作按钮中性化（对齐 Glassmorphism 的 neutral primary）。
+   品牌 accent 仍用于选中态、链接、描边与强调文字。 */
+[data-palette] [class~="bg-sky-500"],
+[data-palette] [class~="bg-sky-600"] {
+  background-color: var(--primary) !important;
+  color: var(--primary-foreground) !important;
+}
+[data-palette] [class~="bg-sky-500"]:hover,
+[data-palette] [class~="bg-sky-600"]:hover {
+  background-color: var(--primary-hover) !important;
+  color: var(--primary-foreground) !important;
 }
 
 /* 共享表单控件使用控件边界色；装饰性分隔线仍走 --border-divider。
@@ -1087,6 +1344,13 @@ body {
 }
 
 [data-theme="light"] [data-palette] .field-control {
+  border-color: var(--border-control) !important;
+}
+
+/* 历史写法 border-slate-700 同时用于交互控件和表格分隔线。这里只作用于
+   button/input/select/textarea/label/a，保证可点击控件的边界 ≥3:1；
+   tr/div 上的装饰分隔线维持原有低对比层级。 */
+[data-palette] :is(button, input, select, textarea, label, a)[class*="border-slate-700"] {
   border-color: var(--border-control) !important;
 }
 

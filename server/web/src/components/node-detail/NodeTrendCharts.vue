@@ -70,23 +70,27 @@ const swapSeries = computed<ChartPoint[]>(() => props.rows.map(d => ({ t: d.ts, 
   <!-- 六图时间范围切换：只影响 CPU/内存/磁盘IO/负载/温度/swap 的显示范围；
        磁盘耗尽预测固定用 30d 基线，不随此切换变化，避免 ETA 抖动。 -->
   <div class="mb-2 flex flex-wrap items-center gap-2">
-    <span class="glass pill-card inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium leading-5 whitespace-nowrap">{{ t('node.chart.range') }}</span>
-    <button
-      v-for="r in CHART_RANGES"
-      :key="r"
-      type="button"
-      @click="$emit('switch-range', r)"
-      class="glass pill-card inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium leading-5 whitespace-nowrap"
-      :class="{ 'is-active': range === r }"
-      :disabled="loading"
-    >{{ t('node.range.' + r) }}</button>
-    <button
-      type="button"
-      class="glass pill-card inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium leading-5 whitespace-nowrap"
-      :class="{ 'is-active': range === 'custom' }"
-      :disabled="loading"
-      @click="$emit('open-custom')"
-    >{{ t('node.range.custom') }}</button>
+    <span class="text-xs font-medium text-muted">{{ t('node.chart.range') }}</span>
+    <div class="range-seg" role="tablist" :aria-label="t('node.chart.range')">
+      <button
+        v-for="r in CHART_RANGES"
+        :key="r"
+        type="button"
+        role="tab"
+        :aria-selected="range === r"
+        @click="$emit('switch-range', r)"
+        :class="{ 'is-active': range === r }"
+        :disabled="loading"
+      >{{ t('node.range.' + r) }}</button>
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="range === 'custom'"
+        :class="{ 'is-active': range === 'custom' }"
+        :disabled="loading"
+        @click="$emit('open-custom')"
+      >{{ t('node.range.custom') }}</button>
+    </div>
   </div>
 
   <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">

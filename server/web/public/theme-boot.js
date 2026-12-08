@@ -24,7 +24,7 @@
 
     var palette = null;
     try { palette = window.localStorage.getItem('diting-palette'); } catch (e) { palette = null; }
-    if (palette === 'emerald' || palette === 'soft' || palette === 'high-contrast' || palette === 'midnight') {
+    if (palette === 'emerald' || palette === 'soft' || palette === 'high-contrast' || palette === 'midnight' || palette === 'red') {
       root.setAttribute('data-palette', palette);
     }
   } catch (e) {
