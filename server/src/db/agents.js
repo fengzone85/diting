@@ -211,7 +211,43 @@ module.exports = function createAgentsStore(db, {
       }
     }
     outages.sort((a, b) => b.started_at - a.started_at);
-    return { days: n, since, now, daily, outages: outages.slice(0, 20), uptime_pct };
+
+    // 逐小时心跳（最近 24 个本地小时）：短时抖动在日粒度下不可见，这里单独给出。
+    // 尾格为当前小时（span 按已过去时长）；早于首条 session 的小时 pct=null（无数据），
+    // 不伪造成 0% 停机。小时边界用本地时间逐格回推，避免 DST 地区按 86400 硬算漂移。
+    const hourStarts = [];
+    {
+      const d = new Date(now);
+      d.setMinutes(0, 0, 0);
+      for (let i = 0; i < 24; i++) {
+        hourStarts.push(d.getTime());
+        d.setHours(d.getHours() - 1);
+      }
+      hourStarts.reverse();
+    }
+    const hourly = hourStarts.map((start, i) => {
+      const end = i === hourStarts.length - 1 ? now : hourStarts[i + 1];
+      // 首条 session 落在小时中间时，分母从 session 起点起算（与 uptime_pct 同口径），
+      // 避免把「节点还没上线」的第一小时误判成停机。
+      const coveredFrom = Math.max(start, firstStart);
+      const span = Math.max(0, Math.round((end - coveredFrom) / 1000));
+      if (span <= 0) return { ts: start, up_sec: 0, span_sec: 0, pct: null };
+      let up = 0;
+      for (const s of rows) {
+        const from = Math.max(s.started_at, coveredFrom);
+        const to = Math.min(s.ended_at == null ? now : s.ended_at, end);
+        if (to > from) up += (to - from) / 1000;
+      }
+      up = Math.min(up, span);
+      return {
+        ts: start,
+        up_sec: Math.round(up),
+        span_sec: span,
+        pct: Math.round((up / span) * 1000) / 10,
+      };
+    });
+
+    return { days: n, since, now, daily, outages: outages.slice(0, 20), uptime_pct, hourly };
   }
 
   function onlineUptimeAll(sinceTs, nowMs) {

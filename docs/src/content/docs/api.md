@@ -480,11 +480,13 @@ GET /api/admin/agent-distribution/:pkg_id/download?t=<one_time_token>
   "now": 1732592000000,
   "daily": [{ "date": "2026-10-24", "up_sec": 79200, "pct": 99.9 }],
   "outages": [{ "started_at": 1730000000000, "ended_at": 1730003600000, "duration_sec": 3600 }],
-  "uptime_pct": 99.9
+  "uptime_pct": 99.9,
+  "hourly": [{ "ts": 1732579200000, "up_sec": 3540, "span_sec": 3600, "pct": 98.3 }]
 }
 ```
 
 - `daily` 按**主机本地日**切分（跨天 session 拆到两天）；`pct` 的分母是当天已过去的时间，所以今天不会是整天。
+- `hourly` 固定 24 格，覆盖最近 24 个**本地自然小时**，最后一格是当前小时（`span_sec` 为已过去时长）；颜色阈值与日柱一致，`pct=null` 表示该小时早于首条在线记录（无数据，不代表停机）。
 - `outages` 只列窗口内的缺口；`ended_at=null` 表示当前仍离线，`duration_sec` 随时间增长。
 - `uptime_pct` 的分母从窗口内第一条 session 起算，避免把功能上线前/新节点没数据的时间算成停机；窗口内无 session 时为 `null`。
 - 在线时段由 `alerts` 的在线判定派生（不改 agent 协议），保留期与 `RETENTION_DAYS` 一致。

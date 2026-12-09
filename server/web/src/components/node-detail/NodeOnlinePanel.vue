@@ -3,7 +3,7 @@
 import { computed } from 'vue';
 import { t } from '../../composables/useI18n';
 import { formatBytes, formatDuration, formatPercent } from '../../utils/format';
-import type { OnlineHistory } from '../../services/types';
+import type { OnlineHistory, OnlineHour } from '../../services/types';
 
 interface DiskPredictDTO {
   eta: string | null;
@@ -131,6 +131,29 @@ function outageRange(o: DayOutage): string {
   const to = o.ongoing ? t('node.outageOngoing') : (o.carriesToNext ? t('node.outageNextDay') : fmtDateTime(o.endedAt));
   return `${from} → ${to}`;
 }
+// 最近 24 个本地小时的逐小时心跳：日柱只能看出「哪天掉了」，短时抖动要靠这里定位。
+// 旧服务端不返回 hourly 时数组为空，模板整段不渲染（向后兼容）。
+const hourly = computed<OnlineHour[]>(() => props.online?.hourly ?? []);
+
+function fmtHour(ts: number): string {
+  const d = new Date(ts);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${p(d.getHours())}:00`;
+}
+
+function hourRange(h: OnlineHour): string {
+  return `${fmtDateTime(h.ts)} → ${fmtDateTime(h.ts + h.span_sec * 1000)}`;
+}
+
+function hourDownSec(h: OnlineHour): number {
+  return Math.max(0, h.span_sec - h.up_sec);
+}
+
+function hourAria(h: OnlineHour): string {
+  const rate = h.pct == null ? t('node.hourlyNoData') : `${h.pct.toFixed(1)}%`;
+  const down = hourDownSec(h);
+  return `${hourRange(h)} ${rate}${down > 0 ? ' ' + t('node.hourlyDown', { d: formatDuration(down) }) : ''}`;
+}
 </script>
 
 <template>
@@ -190,6 +213,45 @@ function outageRange(o: DayOutage): string {
               class="tabular-nums"
               :style="{ color: o.ongoing ? '#fca5a5' : '#cbd5e1' }"
             >{{ outageRange(o) }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 逐小时心跳条：最近 24 个本地小时，颜色阈值与日柱一致（复用 .bar-day-*）。
+         悬浮/键盘聚焦复用 .outage-host/.outage-tip 固定深色浮层。 -->
+    <div v-if="hourly.length" class="mt-3">
+      <div class="mb-1.5 flex items-center justify-between text-xs text-muted">
+        <span>{{ t('node.hourlyTitle') }}</span>
+        <span class="tabular-nums">
+          {{ fmtHour(hourly[0].ts) }} → {{ fmtHour(hourly[hourly.length - 1].ts + hourly[hourly.length - 1].span_sec * 1000) }}
+        </span>
+      </div>
+      <div class="flex h-2.5 items-stretch gap-[2px]">
+        <div
+          v-for="g in hourly"
+          :key="g.ts"
+          class="outage-host relative flex-1 rounded-[2px] transition-opacity hover:opacity-80"
+          :class="onlineDayClass(g.pct)"
+          tabindex="0"
+          role="img"
+          :aria-label="hourAria(g)"
+        >
+          <div
+            class="outage-tip pointer-events-none absolute bottom-full left-1/2 z-30 mb-1.5 w-max -translate-x-1/2 rounded-lg px-2.5 py-2 text-xs shadow-xl"
+            style="background: rgba(15, 23, 42, 0.96); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.28);"
+          >
+            <div class="mb-1 border-b pb-1 font-medium tabular-nums" style="color: #f8fafc; border-color: rgba(148, 163, 184, 0.28);">
+              {{ hourRange(g) }}
+            </div>
+            <div class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+              <span style="color: #94a3b8;">{{ t('node.onlineRate') }}</span>
+              <span class="tabular-nums" style="color: #f8fafc;">{{ g.pct == null ? t('node.hourlyNoData') : `${g.pct.toFixed(1)}%` }}</span>
+              <template v-if="hourDownSec(g) > 0">
+                <span style="color: #94a3b8;">{{ t('node.outageDuration') }}</span>
+                <span class="tabular-nums" style="color: #fca5a5;">{{ formatDuration(hourDownSec(g)) }}</span>
+              </template>
+            </div>
           </div>
         </div>
       </div>
