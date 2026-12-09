@@ -84,6 +84,7 @@ function resetForm(src?: Agent) {
         group: src.group || src.grp || '',
         country: src.country || '',
         probe_targets: src.probe_targets || '',
+        hidden: !!src.hidden,
       };
       hwFields.value?.reset(src.hardware);
       commandProbeTargets.value = src.probe_targets || '';
@@ -328,6 +329,13 @@ function formatDate(ts?: number) {
             <FormInput v-model="form.country" :label="t('agent.country')" placeholder="CN" />
             <div class="md:col-span-2">
               <FormInput v-model="form.note" :label="t('agent.note')" type="textarea" />
+            </div>
+            <div class="md:col-span-2">
+              <label class="flex cursor-pointer items-center gap-2 text-sm text-secondary">
+                <input v-model="form.hidden" type="checkbox" class="switch" />
+                <span>{{ t('agent.publicHidden') }}</span>
+              </label>
+              <p class="mt-1 text-[11px] leading-relaxed text-muted">{{ t('agent.publicHiddenHint') }}</p>
             </div>
           </div>
         </div>

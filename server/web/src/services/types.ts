@@ -118,6 +118,8 @@ export interface Agent {
   billing_status?: 'unset' | 'free' | 'long_term' | 'one_off' | 'expired' | 'active' | 'invalid';
   auto_renewal?: boolean;
   probe_targets?: string;
+  // 公开可见性：1 = 从游客出口隐藏（后台/告警/AI 不受影响）；0/undefined = 公开
+  hidden?: number | boolean;
   created_at?: string;
   // S1/F1：告警规则解析结果（服务端下发，前端只渲染不重算）
   alert?: {

@@ -445,6 +445,9 @@ GET /api/admin/agent-distribution/:pkg_id/download?t=<one_time_token>
 | GET | `/api/public/visitor` | 访客 IP / UA（公开页访客计数） |
 | POST | `/api/public/order` | 公开页卡片排序保存（需 admin） |
 
+> 管理员标记为「公开页隐藏」的节点（`hidden=1`）不出现在以上任何公开接口、兼容层与 `/api/v1/*` 中；
+> 后台、告警、AI 与计费统计仍包含该节点。公开列表与 Sparkline 有约 30 秒缓存。
+
 `/api/public/agents/:id/probes` 默认返回 `{ "<label>": [{ ts, ms, ok, loss }] }`；
 追加 `?availability=1` 时返回 `{ series, availability }`（形状与默认不同，仅新前端使用）：
 

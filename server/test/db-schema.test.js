@@ -80,7 +80,7 @@ process.stdout.write('OUT:' + JSON.stringify(result) + '\\n');
   for (const col of [
     'grp', 'country', 'probe_targets', 'price', 'billing_cycle', 'currency', 'auto_renewal',
     'version', 'cores', 'pending', 'build_sha', 'build_time', 'agent_platform', 'build_tag',
-    'month_rotate', 'deleted_at',
+    'month_rotate', 'deleted_at', 'hidden',
   ]) {
     assert.ok(agents.includes(col), `agents 缺迁移列 ${col}`);
   }

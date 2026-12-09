@@ -19,7 +19,7 @@ const MIG_DIR = path.join(__dirname, '..', 'src', 'migrations');
 const SRC_DIR = path.join(__dirname, '..', 'src');
 const DB_SRC = path.join(SRC_DIR, 'db.js');
 
-// 每张表一条：迁移完成后必须齐全的列（合计 35 列，对应 22 条历史 ALTER）
+// 每张表一条：迁移完成后必须齐全的列（合计 36 列，对应 23 条历史 ALTER）
 const EXPECTED_COLS = {
   metrics: [
     'temp', 'swap_used', 'swap_total', 'swap_pct', 'probes', 'disk_r_rate', 'disk_w_rate',
@@ -28,7 +28,7 @@ const EXPECTED_COLS = {
   agents: [
     'grp', 'country', 'probe_targets', 'price', 'billing_cycle', 'currency', 'auto_renewal',
     'version', 'cores', 'pending', 'build_sha', 'build_time', 'agent_platform', 'build_tag',
-    'hw_profile', 'month_rotate', 'deleted_at',
+    'hw_profile', 'month_rotate', 'deleted_at', 'hidden',
   ],
   sessions: ['expires_at', 'remember'],
   traffic_state: ['epoch'],
@@ -62,12 +62,12 @@ function walkJs(dir) {
   return out;
 }
 
-test('M1 空库：依次应用 1–6，21 张业务表与版本行齐全', (t) => {
+test('M1 空库：依次应用 1–7，21 张业务表与版本行齐全', (t) => {
   const db = openDb(t);
-  assert.deepStrictEqual(runMigrations(db, 1700000000000), [1, 2, 3, 4, 5, 6]);
+  assert.deepStrictEqual(runMigrations(db, 1700000000000), [1, 2, 3, 4, 5, 6, 7]);
 
   const rows = db.prepare('SELECT version, name, applied_at FROM schema_migrations ORDER BY version').all();
-  assert.deepStrictEqual(rows.map((r) => r.version), [1, 2, 3, 4, 5, 6]);
+  assert.deepStrictEqual(rows.map((r) => r.version), [1, 2, 3, 4, 5, 6, 7]);
   assert.ok(rows.every((r) => r.applied_at === 1700000000000), 'applied_at 应统一取传入的 now');
   assert.ok(rows.every((r) => typeof r.name === 'string' && r.name.length > 0), 'name 不可为空');
 
@@ -98,7 +98,7 @@ test('M2 重复执行：第二次返回空数组，版本行不变', (t) => {
   assert.deepStrictEqual(after, before, '重复执行不应改动任何版本行');
 });
 
-test('M3 v0 老库：只跑过 001 的库能补齐 35 列，默认值与存量数据不变', (t) => {
+test('M3 v0 老库：只跑过 001 的库能补齐 36 列，默认值与存量数据不变', (t) => {
   const db = openDb(t);
   // 构造「老版本库」：只有基线，且迁移记录里只有 001
   MIGRATIONS[0].up(db);
@@ -112,7 +112,7 @@ INSERT INTO metrics (agent_id, ts, cpu) VALUES ('a1', 1, 12.5);
 INSERT INTO sessions (id, created_at, last_seen) VALUES ('s1', 1, 1);
 `);
 
-  assert.deepStrictEqual(runMigrations(db, 2000), [2, 3, 4, 5, 6]);
+  assert.deepStrictEqual(runMigrations(db, 2000), [2, 3, 4, 5, 6, 7]);
 
   for (const [table, list] of Object.entries(EXPECTED_COLS)) {
     const have = cols(db, table);
@@ -120,7 +120,7 @@ INSERT INTO sessions (id, created_at, last_seen) VALUES ('s1', 1, 1);
   }
 
   const agent = db.prepare(`SELECT name, grp, price, billing_cycle, currency, auto_renewal,
-    pending, cores, month_rotate, deleted_at FROM agents WHERE id='a1'`).get();
+    pending, cores, month_rotate, deleted_at, hidden FROM agents WHERE id='a1'`).get();
   assert.strictEqual(agent.name, '老节点', '存量数据不应被改动');
   assert.strictEqual(agent.grp, '');
   assert.strictEqual(agent.price, 0);
@@ -131,6 +131,7 @@ INSERT INTO sessions (id, created_at, last_seen) VALUES ('s1', 1, 1);
   assert.strictEqual(agent.cores, 0);
   assert.strictEqual(agent.month_rotate, null, 'month_rotate 三态：NULL = 未设置');
   assert.strictEqual(agent.deleted_at, null);
+  assert.strictEqual(agent.hidden, 0, '公开可见性默认 0（历史节点保持公开）');
 
   const session = db.prepare("SELECT expires_at, remember FROM sessions WHERE id='s1'").get();
   assert.strictEqual(session.expires_at, null, '存量会话保持旧口径（NULL）');
@@ -185,7 +186,7 @@ test('M5 迁移失败：整条迁移回滚，不写版本行', (t) => {
   }
 
   const versions = db.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map((r) => r.version);
-  assert.deepStrictEqual(versions, [1, 2, 3, 4, 5, 6], '失败迁移不应留下版本行，已成功版本应保留');
+  assert.deepStrictEqual(versions, [1, 2, 3, 4, 5, 6, 7], '失败迁移不应留下版本行，已成功版本应保留');
   assert.ok(!tableNames(db).includes('boom_probe'), '失败迁移里的 DDL 必须随事务回滚');
 });
 

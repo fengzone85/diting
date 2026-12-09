@@ -262,6 +262,10 @@ router.put('/agents/:id', adminOnly, agentScope, (req, res) => {
   if (Number.isFinite(cycleUp) && isValidCycle(cycleUp)) updates.billing_cycle = cycleUp;
   if (isValidCurrency(req.body.currency)) updates.currency = req.body.currency;
   if (typeof req.body.auto_renewal === 'boolean') updates.auto_renewal = req.body.auto_renewal;
+  // 公开可见性：仅当显式携带 hidden 时才写；缺省保留库中原值（与 month_rotate 同口径）。
+  if (Object.prototype.hasOwnProperty.call(req.body, 'hidden')) {
+    updates.hidden = req.body.hidden ? 1 : 0;
+  }
   // 硬件档案：仅当请求体显式携带 hardware 时才写；缺失 = 保留库中原值（与其他可选字段同口径）。
   if (Object.prototype.hasOwnProperty.call(req.body, 'hardware')) {
     const v = hardware.normalizeProfile(req.body.hardware);

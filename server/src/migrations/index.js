@@ -11,6 +11,7 @@ const MIGRATIONS = [
   require('./004-sessions-columns'),
   require('./005-traffic-state-epoch'),
   require('./006-ai-reports-usage'),
+  require('./007-agents-hidden'),
 ];
 
 function runMigrations(db, now = Date.now()) {

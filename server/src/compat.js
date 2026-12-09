@@ -183,7 +183,8 @@ function publicOpen() {
 // L(node, status) => { online, time, cpu, ram, ram_total, swap, ... }
 function getNodesLatestStatus() {
   if (!publicOpen()) return {};
-  const agents = db.getMonitoredAgents();
+  // 游客出口：排除 pending 与 hidden 节点。
+  const agents = db.getPublicAgents();
   // 批量场景一次性预取阈值上下文（3 次查询，与节点数无关），避免逐节点 N×2 查库
   const octx = online.buildCtx();
   const data = {};
@@ -211,7 +212,8 @@ function getNodesLatestStatus() {
 // 社区主题既可用 online 数组也可逐节点判断，兼容官方两种取数方式。
 function snapshot() {
   if (!publicOpen()) return { data: { online: [], data: {} }, status: 'success' };
-  const agents = db.getMonitoredAgents();
+  // 游客出口：排除 pending 与 hidden 节点。
+  const agents = db.getPublicAgents();
   const octx = online.buildCtx();
   const onlineIds = [];
   const data = {};
@@ -291,7 +293,7 @@ function publicSettings() {
         if (fields.some((f) => f.key === 'providerAliases')) {
           const own = String(merged.providerAliases || '').trim();
           const auto = ui.public_show_business !== false
-            ? buildProviderAliases(ui.provider_aliases, db.getMonitoredAgents().map((a) => a.merchant))
+            ? buildProviderAliases(ui.provider_aliases, db.getPublicAgents().map((a) => a.merchant))
             : '';
           merged.providerAliases = [own, auto].filter(Boolean).join(';');
         }
@@ -344,7 +346,8 @@ router.get('/public', guard, (req, res) => {
 
 // GET /api/nodes —— 节点基础信息列表（不含实时负载）
 router.get('/nodes', guard, (req, res) => {
-  const agents = db.getMonitoredAgents();
+  // 游客出口：排除 pending 与 hidden 节点。
+  const agents = db.getPublicAgents();
   // 注意：不能用 agents.map(toNode)——map 会把数组下标当作第二个参数 showBusiness 传入，
   // 下标 0 会被当成 false，导致第一个节点的业务字段被静默隐藏。
   const show = businessVisible();
@@ -360,7 +363,7 @@ router.get('/recent', guard, (req, res) => {
 
 // GET /api/recent/:uuid —— 最近实时指标（取最新一条，嵌套结构）。
 router.get('/recent/:uuid', guard, (req, res) => {
-  const a = db.getAgent(req.params.uuid);
+  const a = db.getPublicAgent(req.params.uuid);
   if (!a) return res.json({ status: 'success', message: '', data: [] });
   const rt = toRealtime(db.getLatestMetric(a.id));
   if (!rt) return res.json({ status: 'success', message: '', data: [] });
@@ -394,6 +397,11 @@ router.get('/records/load', guard, asyncHandler(async (req, res) => {
   // 游客可直接访问，且最坏情况是 720h 全库窗口扫描；30s 缓存避免并发刷新把服务端打挂
   // 审查 C4：缓存未命中时的重聚合移 worker 线程（否则数秒阻塞事件循环）
   // 缓存键纳入 load_type，避免不同投影结果串味。
+  // 公开可见性：指定节点被隐藏时返回空集；全量查询只统计可见节点。
+  if (uuid && !db.getPublicAgent(uuid)) {
+    return res.json({ status: 'success', message: '', data: { count: 0, records: [] } });
+  }
+  const visibleIds = uuid ? null : new Set(db.getPublicAgents().map((a) => a.id));
   const payload = await cachedRecordsAsync(`load|${uuid || '*'}|${hours}|${maxCount}|${loadType}`, async () => {
     const since = Date.now() - hours * 3600 * 1000;
     // M-02：SQL 层采样 + 只取负载列（不含 probes/disks 大 JSON 字段）。
@@ -402,7 +410,10 @@ router.get('/records/load', guard, asyncHandler(async (req, res) => {
     const sampled = uuid
       ? await metricsQuery.loadOne(uuid, since, maxCount)
       : await metricsQuery.loadAll(since, perAgentPoints(maxCount, since));
-    const rows = sampled.sort((a, b) => a.ts - b.ts).slice(-maxCount);
+    const rows = sampled
+      .filter((r) => !visibleIds || visibleIds.has(r.agent_id))
+      .sort((a, b) => a.ts - b.ts)
+      .slice(-maxCount);
     let records = rows.map(toLoadRecord);
     const data = { count: records.length, records };
     // 官方：指定非 all 的 load_type 时投影字段并在 data 回显 load_type（public.go:169-177）。
@@ -428,13 +439,19 @@ router.get('/records/ping', guard, asyncHandler(async (req, res) => {
   const maxCount = Math.min(Number(req.query.max_count) || 1000, 5000);
   // 与 /records/load 同理：游客可直连，720h 全量最坏要扫百万行，30s 缓存兜底
   // 审查 C4：重聚合移 worker 线程
+  // 公开可见性：指定节点被隐藏时返回空集；全量查询只统计可见节点。
+  if (uuid && !db.getPublicAgent(uuid)) {
+    return res.json({ status: 'success', message: '', data: { count: 0, records: [], tasks: [], basic_info: [] } });
+  }
+  const visibleIds = uuid ? null : new Set(db.getPublicAgents().map((a) => a.id));
   const payload = await cachedRecordsAsync(`ping|${uuid || '*'}|${hours}|${maxCount}`, async () => {
     const since = Date.now() - hours * 3600 * 1000;
     // M-02：只取 ts+probes 两列并在 SQL 层采样。指定节点用单节点版，
     // 否则一次 SQL 跨节点采样（probesAll），避免 per-agent 循环 N 次扫索引。
-    const probeRows = uuid
+    const probeRows = (uuid
       ? db.getMetricsProbesOne(uuid, since, maxCount)
-      : await metricsQuery.probesAll(since, Math.max(200, perAgentPoints(maxCount, since)));
+      : await metricsQuery.probesAll(since, Math.max(200, perAgentPoints(maxCount, since))))
+      .filter((r) => !visibleIds || visibleIds.has(r.agent_id));
     const tasks = new Map();      // task_id -> {id,name,interval,loss}
     const records = [];           // {task_id,time,value}
     for (const m of probeRows) {
@@ -515,7 +532,7 @@ router.get('/records/ping', guard, asyncHandler(async (req, res) => {
 // GET /api/node/:uuid —— 社区主题 node detail 取数（参考参考面板 getNode 形状）
 // 返回 node 基础信息 + 实时 realtime + 历史 history（最近一段时间序列），供社区皮肤详情页渲染。
 router.get('/node/:uuid', guard, (req, res) => {
-  const a = db.getAgent(req.params.uuid);
+  const a = db.getPublicAgent(req.params.uuid);
   if (!a) return res.json({ status: 'error', message: 'node not found', data: null });
   const node = toNode(a, businessVisible(), undefined, undefined, hardwareVisible());
   const latest = db.getLatestMetric(a.id);

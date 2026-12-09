@@ -19,7 +19,7 @@ module.exports = function createAgentsStore(db, {
       name=@name, merchant=@merchant, note=@note, expire_at=@expire_at, monthly_quota_gb=@monthly_quota_gb,
       month_rotate=@month_rotate,
       price=@price, billing_cycle=@billing_cycle, currency=@currency, auto_renewal=@auto_renewal,
-      grp=@grp, country=@country, probe_targets=@probe_targets, hw_profile=@hw_profile
+      grp=@grp, country=@country, probe_targets=@probe_targets, hw_profile=@hw_profile, hidden=@hidden
       WHERE id=@id`),
     softDeleteAgent: db.prepare('UPDATE agents SET deleted_at=? WHERE id=? AND deleted_at IS NULL'),
     restoreAgentRow: db.prepare('UPDATE agents SET deleted_at=NULL WHERE id=? AND deleted_at IS NOT NULL'),
@@ -72,6 +72,13 @@ module.exports = function createAgentsStore(db, {
 
   const approveAgent = (id) => stmts.approveAgent.run(id).changes > 0;
   const getMonitoredAgents = () => stmts.getAgents.all().filter((a) => !a.pending);
+  // 游客出口专用：排除待确认（pending）与管理员主动隐藏（hidden）的节点。
+  // 后台、告警、AI 与计费继续使用 getMonitoredAgents()，不受 hidden 影响。
+  const getPublicAgents = () => stmts.getAgents.all().filter((a) => !a.pending && !a.hidden);
+  const getPublicAgent = (id) => {
+    const a = stmts.getAgent.get(id);
+    return a && !a.pending && !a.hidden ? a : null;
+  };
   const getAgent = (id) => stmts.getAgent.get(id);
   const getAgents = () => stmts.getAgents.all();
 
@@ -91,6 +98,10 @@ module.exports = function createAgentsStore(db, {
     const hwProfile = Object.prototype.hasOwnProperty.call(f, 'hw_profile')
       ? String(f.hw_profile || '')
       : (current ? (current.hw_profile || '') : '');
+    // 公开可见性：仅当显式携带 hidden 时更新，否则保留原值（与 month_rotate 同口径）。
+    const hidden = Object.prototype.hasOwnProperty.call(f, 'hidden')
+      ? (f.hidden === true || f.hidden === 1 || f.hidden === '1' ? 1 : 0)
+      : (current ? (current.hidden ? 1 : 0) : 0);
     return stmts.updateAgent.run({
       id,
       name: f.name,
@@ -106,7 +117,8 @@ module.exports = function createAgentsStore(db, {
       grp: f.grp || '',
       country: (f.country || '').toUpperCase().slice(0, 2),
       probe_targets: f.probe_targets || '',
-      hw_profile: hwProfile
+      hw_profile: hwProfile,
+      hidden
     });
   };
 
@@ -260,7 +272,8 @@ module.exports = function createAgentsStore(db, {
   };
 
   return {
-    createAgent, approveAgent, getMonitoredAgents, getAgent, getAgents, resetAgentToken,
+    createAgent, approveAgent, getMonitoredAgents, getPublicAgents, getPublicAgent,
+    getAgent, getAgents, resetAgentToken,
     updateAgent, deleteAgent, listDeletedAgents, getAgentIncludingDeleted, restoreAgent,
     getOpenOnlineSession, getLastOnlineSession, getLastClosedOnlineSession,
     openOnlineSession, closeOnlineSession, onlineHistory, onlineUptimeAll, cleanupOnlineSessions,
