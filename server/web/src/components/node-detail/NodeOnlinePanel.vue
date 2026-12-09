@@ -135,14 +135,7 @@ function outageRange(o: DayOutage): string {
 // 旧服务端不返回 hourly 时数组为空，模板整段不渲染（向后兼容）。
 const hourly = computed<OnlineHour[]>(() => props.online?.hourly ?? []);
 
-function fmtHour(ts: number): string {
-  const d = new Date(ts);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${p(d.getHours())}:00`;
-}
-
-function hourRange(h: OnlineHour): string {
-  return `${fmtDateTime(h.ts)} → ${fmtDateTime(h.ts + h.span_sec * 1000)}`;
+function hourRange(h: OnlineHour): string {  return `${fmtDateTime(h.ts)} → ${fmtDateTime(h.ts + h.span_sec * 1000)}`;
 }
 
 function hourDownSec(h: OnlineHour): number {
@@ -224,7 +217,7 @@ function hourAria(h: OnlineHour): string {
       <div class="mb-1.5 flex items-center justify-between text-xs text-muted">
         <span>{{ t('node.hourlyTitle') }}</span>
         <span class="tabular-nums">
-          {{ fmtHour(hourly[0].ts) }} → {{ fmtHour(hourly[hourly.length - 1].ts + hourly[hourly.length - 1].span_sec * 1000) }}
+          {{ fmtDateTime(hourly[0].ts) }} → {{ fmtDateTime(hourly[hourly.length - 1].ts + hourly[hourly.length - 1].span_sec * 1000) }}
         </span>
       </div>
       <div class="flex h-2.5 items-stretch gap-[2px]">
