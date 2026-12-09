@@ -70,7 +70,6 @@ const cvLabel: Record<string, string> = {
     <RouterView />
     <AppFooter
       v-if="!isAdminRoute"
-      panel
       :meta="state.meta"
       :version="version"
       :build-time="buildTime"
