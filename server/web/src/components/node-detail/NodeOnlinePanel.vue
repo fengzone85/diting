@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // F7 在线率 + 磁盘耗尽预测：横排共用一行（仅一张卡时占满）。
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { t } from '../../composables/useI18n';
 import { formatBytes, formatDuration, formatPercent } from '../../utils/format';
 import type { OnlineHistory, OnlineHour } from '../../services/types';
@@ -131,8 +131,12 @@ function outageRange(o: DayOutage): string {
   const to = o.ongoing ? t('node.outageOngoing') : (o.carriesToNext ? t('node.outageNextDay') : fmtDateTime(o.endedAt));
   return `${from} → ${to}`;
 }
+// 展示范围：30 天按天（默认，保持原有行为）/ 最近 24 小时按小时。
+// 同一时刻只渲染一种粒度，避免两排柱子叠在一张卡里像「重复心跳图」。
+const range = ref<'30d' | '24h'>('30d');
+
 // 最近 24 个本地小时的逐小时心跳：日柱只能看出「哪天掉了」，短时抖动要靠这里定位。
-// 旧服务端不返回 hourly 时数组为空，模板整段不渲染（向后兼容）。
+// 旧服务端不返回 hourly 时数组为空，模板不渲染切换与 24 小时视图（向后兼容）。
 const hourly = computed<OnlineHour[]>(() => props.online?.hourly ?? []);
 
 function hourRange(h: OnlineHour): string {  return `${fmtDateTime(h.ts)} → ${fmtDateTime(h.ts + h.span_sec * 1000)}`;
@@ -158,12 +162,33 @@ function hourAria(h: OnlineHour): string {
         <svg class="h-4 w-4 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>
         {{ t('node.onlineTitle') }}
       </h3>
-      <span v-if="online.uptime_pct != null" class="text-sm text-muted">
-        {{ t('node.online30d') }}
-        <span class="ml-1 text-lg font-semibold" :class="onlinePctClass(online.uptime_pct)">{{ online.uptime_pct.toFixed(1) }}%</span>
-      </span>
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- 范围切换：对齐同类项目（Gatus / 哪吒）的「单图 + 范围选择」，
+            避免把按天柱与按小时条同时铺开造成重复观感。 -->
+        <div v-if="hourly.length" class="range-seg" role="tablist" :aria-label="t('node.onlineRange')">
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="range === '30d'"
+            :class="{ 'is-active': range === '30d' }"
+            @click="range = '30d'"
+          >{{ t('node.onlineRange30d') }}</button>
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="range === '24h'"
+            :class="{ 'is-active': range === '24h' }"
+            @click="range = '24h'"
+          >{{ t('node.onlineRange24h') }}</button>
+        </div>
+        <span v-if="online.uptime_pct != null" class="text-sm text-muted">
+          {{ t('node.online30d') }}
+          <span class="ml-1 text-lg font-semibold" :class="onlinePctClass(online.uptime_pct)">{{ online.uptime_pct.toFixed(1) }}%</span>
+        </span>
+      </div>
     </div>
 
+    <template v-if="range === '30d'">
     <!-- 日柱图：柱高 = 当天在线率，hover 展开当天停机详情。
          停机信息并入这里而非另起一条时段轴 —— 实测 pct<100 的天与停机段 1:1 对应
          （生产 6 天对 6 段）、按天拆分后总时长守恒，合并不丢信息且省掉整块空间。
@@ -211,20 +236,29 @@ function hourAria(h: OnlineHour): string {
       </div>
     </div>
 
+    <div class="mt-2 flex items-center justify-between gap-2 text-xs">
+      <span class="text-muted">{{ t('node.outages') }}</span>
+      <span v-if="online.outages.length" class="tabular-nums text-muted">
+        {{ t('node.outageCount', { n: online.outages.length }) }}
+      </span>
+      <span v-else class="text-success">{{ t('node.noOutages') }}</span>
+    </div>
+    </template>
+
     <!-- 逐小时心跳条：最近 24 个本地小时，颜色阈值与日柱一致（复用 .bar-day-*）。
          悬浮/键盘聚焦复用 .outage-host/.outage-tip 固定深色浮层。 -->
-    <div v-if="hourly.length" class="mt-3">
+    <div v-if="range === '24h' && hourly.length" class="mt-0">
       <div class="mb-1.5 flex items-center justify-between text-xs text-muted">
         <span>{{ t('node.hourlyTitle') }}</span>
         <span class="tabular-nums">
           {{ fmtDateTime(hourly[0].ts) }} → {{ fmtDateTime(hourly[hourly.length - 1].ts + hourly[hourly.length - 1].span_sec * 1000) }}
         </span>
       </div>
-      <div class="flex h-2.5 items-stretch gap-[2px]">
+      <div class="flex h-10 items-stretch gap-[3px]">
         <div
           v-for="g in hourly"
           :key="g.ts"
-          class="outage-host relative flex-1 rounded-[2px] transition-opacity hover:opacity-80"
+          class="outage-host relative flex-1 rounded-sm transition-opacity hover:opacity-80"
           :class="onlineDayClass(g.pct)"
           tabindex="0"
           role="img"
@@ -248,14 +282,6 @@ function hourAria(h: OnlineHour): string {
           </div>
         </div>
       </div>
-    </div>
-
-    <div class="mt-2 flex items-center justify-between gap-2 text-xs">
-      <span class="text-muted">{{ t('node.outages') }}</span>
-      <span v-if="online.outages.length" class="tabular-nums text-muted">
-        {{ t('node.outageCount', { n: online.outages.length }) }}
-      </span>
-      <span v-else class="text-success">{{ t('node.noOutages') }}</span>
     </div>
   </div>
 
