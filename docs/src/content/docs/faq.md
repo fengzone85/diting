@@ -145,7 +145,8 @@ DELETE FROM admin_config WHERE key IN ('admin_2fa_secret', 'admin_2fa_enabled');
 
 ### Q: 支持告警通知吗？
 
-✅ 支持 QQ 邮箱和 Telegram 告警。在设置中配置通知渠道。
+✅ 支持邮件（SMTP）、Telegram 和 Webhook。Webhook 内置 Slack、Discord、飞书、钉钉、企业微信预设，
+飞书与钉钉支持签名。详见[通知渠道](/diting/notifications/)。
 
 ### Q: 可以接入 Grafana 吗？
 
@@ -158,6 +159,21 @@ DELETE FROM admin_config WHERE key IN ('admin_2fa_secret', 'admin_2fa_enabled');
 ### Q: 节点离线多久触发告警？
 
 默认 60 秒无上报即判定离线，可通过 `OFFLINE_THRESHOLD_SEC` 环境变量调整。
+
+### Q: 可以换主题或配色吗？
+
+✅ 内置五套配色，可切换亮暗或跟随系统；也能从主题市场、ZIP 或 GitHub 安装第三方主题。
+详见[外观与配色预设](/diting/appearance/)与[主题与主题市场](/diting/themes/)。
+
+### Q: 计费与汇率怎么算？
+
+计费字段由管理员手工录入，支持月付/年付/一次性与多币种折算，汇率可手工维护或按需自动刷新。
+详见[计费、配额与汇率](/diting/billing/)。
+
+### Q: AI 日报会把哪些数据发出去？
+
+只发送聚合统计（CPU/内存/磁盘/负载/流量/探测延迟）与节点名称，不发送进程、命令行或任何凭据。
+详见 [AI 日报](/diting/ai-reports/)。
 
 ## 其他
 

@@ -54,6 +54,14 @@ DiTing 是一个纯状态监控方案，专注于「在线/负载/CPU/内存/硬
 - 需要 SSL 证书到期 / 网站拨测监控
 - 需要开箱即用的零运维 SaaS 监控
 
+## 功能手册
+
+- [主题与主题市场](/diting/themes/) — 安装、配置、更新与回滚第三方主题
+- [外观与配色预设](/diting/appearance/) — 五套配色、自定义玻璃与亮暗模式
+- [计费、配额与汇率](/diting/billing/) — 剩余价值、月均支出与多币种折算
+- [通知渠道](/diting/notifications/) — 邮件、Telegram、Webhook 与厂商预设
+- [AI 日报](/diting/ai-reports/) — 配置模型、定时生成与数据范围
+
 ## 下一步
 
 - [快速开始](/diting/quick-start/) — 5 分钟部署
