@@ -7,6 +7,8 @@ description: DiTing REST API 参考
 
 DiTing 服务端提供 REST API。受控端（Agent）与管理端（浏览器 / 脚本）使用不同的鉴权方式。
 
+> 功能层面的配置与行为说明见[功能手册](/diting/themes/)：主题、外观、计费、通知与 AI 日报。
+
 ## 鉴权
 
 **受控端上报**：请求头携带 `X-Agent-ID: <id>` 与 `Authorization: Bearer <agent_token>`。

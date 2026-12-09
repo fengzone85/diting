@@ -55,6 +55,16 @@ export default defineConfig({
           ],
         },
         {
+          label: '功能',
+          items: [
+            { label: '主题与主题市场', slug: 'themes' },
+            { label: '外观与配色预设', slug: 'appearance' },
+            { label: '计费、配额与汇率', slug: 'billing' },
+            { label: '通知渠道', slug: 'notifications' },
+            { label: 'AI 日报', slug: 'ai-reports' },
+          ],
+        },
+        {
           label: '开发',
           items: [
             { label: '架构依赖图', slug: 'architecture' },
