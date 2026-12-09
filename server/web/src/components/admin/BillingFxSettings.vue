@@ -17,7 +17,11 @@ export interface BillingSettings {
   api?: FxApiSnapshot;
 }
 
-const props = defineProps<{ billing: BillingSettings }>();
+const props = defineProps<{
+  billing: BillingSettings;
+  // 「立即刷新」在切换到自动但尚未保存时，先调用父级保存（保存整页设置）
+  ensureSaved?: () => Promise<boolean>;
+}>();
 const emit = defineEmits<{ (e: 'update:billing', v: BillingSettings): void }>();
 
 // 不可变更新：不直接改 props（vue/no-mutating-props），由父组件 v-model:billing 接收新对象
@@ -33,6 +37,8 @@ const FX_SOURCES = [
 const fxBusy = ref(false);
 const fxError = ref('');
 const fxInfo = ref<FxApiSnapshot | null>(null);
+// 服务端已保存的汇率来源：用于判断本地切到「自动」后是否需要先落库
+const fxSource = ref<'manual' | 'api'>('manual');
 
 const base = computed(() => props.billing.base_currency || 'CNY');
 const otherCurrencies = computed(() => CURRENCY_OPTIONS.filter((c) => c.code !== base.value));
@@ -71,6 +77,7 @@ async function loadFxStatus() {
   try {
     const s = await adminApi.fxStatus();
     fxInfo.value = s.api;
+    fxSource.value = s.source === 'api' ? 'api' : 'manual';
   } catch { /* 状态是辅助信息，失败不打断设置页 */ }
 }
 
@@ -78,6 +85,20 @@ async function refreshFx() {
   fxBusy.value = true;
   fxError.value = '';
   try {
+    // 用户切到「自动」但还没点保存时，先落库再拉取；否则服务端仍按 manual 处理，
+    // 只会返回 never 快照，前端看起来就是「无法自动拉取」。
+    if (props.billing.source === 'api' && fxSource.value !== 'api') {
+      if (!props.ensureSaved) {
+        fxError.value = t('settings.fxSaveFirst');
+        return;
+      }
+      const saved = await props.ensureSaved();
+      if (!saved) {
+        fxError.value = t('settings.fxSaveFirst');
+        return;
+      }
+      fxSource.value = 'api';
+    }
     const r = await adminApi.fxRefresh();
     fxInfo.value = r.api;
     if (!r.ok) fxError.value = r.api?.error || t('settings.fxRefreshFailed');

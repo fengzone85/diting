@@ -208,7 +208,7 @@ onMounted(() => {
 
       <!-- 资产与汇率：剩余价值 / 总价值按标准货币汇总（手工汇率或服务端每日自动拉取） -->
       <section v-show="section === 'sec-billing'" id="sec-billing" class="glass rounded-xl p-5">
-        <BillingFxSettings v-if="local.ui.billing" v-model:billing="local.ui.billing" />
+        <BillingFxSettings v-if="local.ui.billing" v-model:billing="local.ui.billing" :ensure-saved="save" />
       </section>
     </div>
   </PageShell>

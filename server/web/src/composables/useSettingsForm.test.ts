@@ -184,7 +184,7 @@ describe('useSettingsForm', () => {
 
     local.value.ui.retention_days = 90;
     await nextTick();
-    await save();
+    const ok = await save();
 
     const payload = apiMock.saveSettings.mock.calls[0][0] as {
       ui: Record<string, unknown>;
@@ -196,5 +196,21 @@ describe('useSettingsForm', () => {
     expect(payload.notify.smtp_host).toBe('h');
     expect(message.value).toBe('settings.saved');
     expect(dirty.value).toBe(false);
+    expect(ok).toBe(true);
+  });
+
+  it('save 失败返回 false 并保留 dirty（「立即刷新」据此中止后续请求）', async () => {
+    adminState().settings = { ui: { site_title: 'A' }, notify: {} };
+    const { local, dirty, message, save } = useSettingsForm();
+    await nextTick();
+
+    local.value.ui.site_title = 'B';
+    await nextTick();
+    apiMock.saveSettings.mockRejectedValueOnce(new Error('boom'));
+
+    const ok = await save();
+    expect(ok).toBe(false);
+    expect(message.value).toBe('boom');
+    expect(dirty.value).toBe(true);
   });
 });

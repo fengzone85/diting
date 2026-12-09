@@ -213,7 +213,7 @@ export function useSettingsForm() {
     });
   }
 
-  async function save() {
+  async function save(): Promise<boolean> {
     saving.value = true;
     message.value = '';
     try {
@@ -221,8 +221,10 @@ export function useSettingsForm() {
       message.value = t('settings.saved');
       await loadAdmin();
       dirty.value = false;
+      return true;
     } catch (e) {
       message.value = (e as Error).message || t('settings.saveFailed');
+      return false;
     } finally {
       saving.value = false;
     }

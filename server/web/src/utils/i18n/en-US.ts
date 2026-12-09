@@ -413,7 +413,7 @@ export const enUS: Record<string, string> = {
   'settings.alertTo': 'Alert to',
   'settings.socialLinks': 'Social Links',
   'settings.billingTitle': 'Assets & exchange rates',
-  'settings.billingHint': 'Remaining / total value on the home page and dashboard are summed in the base currency. Rates are maintained manually (no online lookup); currencies left blank are excluded and only counted on the card.',
+  'settings.billingHint': 'Remaining / total value on the home page and dashboard are summed in the base currency. Maintain rates manually or switch to Auto for a daily server-side fetch (previous rates are kept on failure); currencies left blank are excluded and only counted on the card.',
   'settings.billingBase': 'Base currency',
   'settings.billingRateEmpty': 'Blank = excluded',
   'settings.billingUpdatedAt': 'Rates updated: {time}',
@@ -425,6 +425,7 @@ export const enUS: Record<string, string> = {
   'settings.fxLastOk': 'Last success: {time} ({provider})',
   'settings.fxLastFail': 'Last failure: {msg} (previous rates kept)',
   'settings.fxRefreshFailed': 'Rate fetch failed',
+  'settings.fxSaveFirst': 'Save the Auto source first, then refresh',
   // Database backup (policy is set here; execution happens on the host via diting.sh + cron)
   'settings.backup': 'Database Backup',
   'settings.backupHint': 'Backups run on the host (the container cannot access the host backup dir). This page only sets the policy — first install the host schedule: sudo bash diting.sh --backup-schedule install (cron fires daily; the period below decides whether to actually run, so changes take effect immediately without rebuilding the schedule).',

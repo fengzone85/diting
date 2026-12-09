@@ -415,7 +415,7 @@ export const zhCN: Record<string, string> = {
   'settings.alertTo': '告警收件人',
   'settings.socialLinks': '社交链接',
   'settings.billingTitle': '资产与汇率',
-  'settings.billingHint': '首页与看板的「剩余价值 / 总价值」按标准货币汇总。汇率为管理员手工维护（不联网抓取），留空的币种不参与折算，只在卡片上标注未折算数量。',
+  'settings.billingHint': '首页与看板的「剩余价值 / 总价值」按标准货币汇总。可手工维护汇率，或切换为「自动」由服务端每日拉取（失败保留旧值）；留空的币种不参与折算，只在卡片上标注未折算数量。',
   'settings.billingBase': '标准货币',
   'settings.billingRateEmpty': '留空 = 不折算',
   'settings.billingUpdatedAt': '汇率更新时间：{time}',
@@ -427,6 +427,7 @@ export const zhCN: Record<string, string> = {
   'settings.fxLastOk': '上次成功：{time}（{provider}）',
   'settings.fxLastFail': '上次失败：{msg}（已保留旧汇率）',
   'settings.fxRefreshFailed': '汇率拉取失败',
+  'settings.fxSaveFirst': '请先保存为「自动」汇率后再刷新',
   // 数据库备份（策略在此下发，实际由宿主机 diting.sh + cron 执行）
   'settings.backup': '数据库备份',
   'settings.backupHint': '备份在宿主机执行（容器内访问不到宿主备份目录）。这里只下发策略，需先在宿主机安装定时任务：sudo bash diting.sh --backup-schedule install（cron 每日触发，周期由下方配置决定，改动即时生效、无需重建定时任务）。',
