@@ -248,12 +248,6 @@ function hourAria(h: OnlineHour): string {
     <!-- 逐小时心跳条：最近 24 个本地小时，颜色阈值与日柱一致（复用 .bar-day-*）。
          悬浮/键盘聚焦复用 .outage-host/.outage-tip 固定深色浮层。 -->
     <div v-if="range === '24h' && hourly.length" class="mt-0">
-      <div class="mb-1.5 flex items-center justify-between text-xs text-muted">
-        <span>{{ t('node.hourlyTitle') }}</span>
-        <span class="tabular-nums">
-          {{ fmtDateTime(hourly[0].ts) }} → {{ fmtDateTime(hourly[hourly.length - 1].ts + hourly[hourly.length - 1].span_sec * 1000) }}
-        </span>
-      </div>
       <div class="flex h-10 items-stretch gap-[3px]">
         <div
           v-for="g in hourly"
@@ -281,6 +275,12 @@ function hourAria(h: OnlineHour): string {
             </div>
           </div>
         </div>
+      </div>
+      <div class="mt-2 flex items-center justify-between text-xs text-muted">
+        <span>{{ t('node.hourlyTitle') }}</span>
+        <span class="tabular-nums">
+          {{ fmtDateTime(hourly[0].ts) }} → {{ fmtDateTime(hourly[hourly.length - 1].ts + hourly[hourly.length - 1].span_sec * 1000) }}
+        </span>
       </div>
     </div>
   </div>
