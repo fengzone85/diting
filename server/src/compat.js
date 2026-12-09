@@ -3,6 +3,9 @@
 // 让 diting 的公开数据以社区主题所期望的接口形状暴露，
 // 从而使「适配路线」可行：把社区主题的前端请求层指向本服务即可复用。
 // 仅暴露只读、脱敏数据，且同样受 ui_settings.public_enabled 开关约束（与 /api/public/* 一致）。
+//
+// 2026-12-09：映射（toNode/toRealtime/snapshot 等）拆至 compat/mappers.js，
+// publicSettings/buildProviderAliases 拆至 compat/settings.js；路由仍留本文件。
 const express = require('express');
 const router = express.Router();
 const db = require('./db');
@@ -14,24 +17,17 @@ const { metricsQuery } = require('./metrics-query');
 // task id 必须与 RPC（getPublicPingTasks / getPingMetricStats / queryMetrics）同源：
 // 主题可能混用 REST 与 RPC 两侧数据，id 口径不同就永远关联不上。
 const { probeTaskId, PROBE_TASK_INTERVAL } = require('./compat-metrics');
-// 只读保留天数（Q2-2 单源）：record_enabled / ping_record_preserve_time 需要真实口径。
-const metricsPolicy = require('./metrics-policy');
-// publicSettings() 需要主题 manifest 的配置字段与默认值合并；两者都是叶子模块，
-// 不回指 compat/compat-rpc，故不新增循环依赖（compat.js:460 的延迟 require 保持不变）。
-const validators = require('./validate');
-const themeStore = require('./theme');
-// 管理员手工录入的硬件档案（受控端不自动采集）：合成 cpu_name/arch/virtualization/gpu_name
-const hardware = require('./hardware-profile');
 // H-1：字段映射单一事实源。本文件不再内联 metrics 列名 ↔ 兼容字段名。
 const {
-  LOAD_FIELD_MAP, REST_LOAD_RECORD_ORDER, LATEST_STATUS_FIELDS,
-  LOAD_TYPE_GROUPS, REST_LOAD_TYPES, REALTIME_GROUPS, NODE_HISTORY_FIELDS
+  LOAD_FIELD_MAP, REST_LOAD_RECORD_ORDER,
+  LOAD_TYPE_GROUPS, REST_LOAD_TYPES, NODE_HISTORY_FIELDS
 } = require('./compat/field-map');
-
-// 在线判定与离线阈值统一走 src/online.js：取值链「节点覆盖 > 分组覆盖 > 全局」，
-// 与告警同源。改造前这里只看 OFFLINE_THRESHOLD_SEC env，一旦面板把阈值调成非默认值、
-// 或给某节点设了覆盖，就会出现「兼容接口说在线、告警说离线」的自相矛盾。
 const online = require('./online');
+const {
+  businessVisible, hardwareVisible, toNode, toRealtime,
+  publicOpen, snapshot, getNodesLatestStatus,
+} = require('./compat/mappers');
+const { publicSettings, buildProviderAliases } = require('./compat/settings');
 
 // 历史曲线时间窗（与 api.js RANGES 保持一致）
 const RANGES_C = { '1h': 3600, '6h': 21600, '24h': 86400, '7d': 604800 };
@@ -62,170 +58,6 @@ async function cachedRecordsAsync(key, build) {
   return data;
 }
 
-// ISO 3166-1 alpha-2 -> 国旗 emoji（region 字段用国旗表情）
-function flagEmoji(iso) {
-  if (!iso || iso.length !== 2) return '';
-  const cc = iso.toUpperCase();
-  const A = 0x1F1E6;
-  const base = 'A'.charCodeAt(0);
-  if (!/^[A-Z]{2}$/.test(cc)) return '';
-  return String.fromCodePoint(A + cc.charCodeAt(0) - base) + String.fromCodePoint(A + cc.charCodeAt(1) - base);
-}
-
-// 公开接口是否透出业务字段（与 /api/public/* 同源开关 ui_settings.public_show_business）
-function businessVisible() {
-  const ui = db.getUiSettings();
-  return ui.public_show_business !== false;
-}
-
-// 公开接口是否透出硬件档案（管理员手工录入）：全局开关 ui_settings.public_show_hardware。
-function hardwareVisible() {
-  const ui = db.getUiSettings();
-  return ui.public_show_hardware !== false;
-}
-
-// 计费口径换算（diting ↔ 上游，见 字段换算方案文档 §3.1）：
-//   price: diting 0（未设置）→ 上游 -1（主题显示「—」）；diting <0（白嫖）→ 0；diting >0 原值
-//   cycle: diting null/空/非数 → 30；0（白嫖/一次性）必须原样保留，不能被 || 30 吞掉
-function komariPrice(a) {
-  const p = Number(a.price);
-  if (!Number.isFinite(p) || p === 0) return -1;
-  return p < 0 ? 0 : p;
-}
-function komariBillingCycle(a) {
-  const raw = a.billing_cycle;
-  if (raw === null || raw === undefined || raw === '') return 30;
-  const c = Number(raw);
-  return Number.isFinite(c) ? c : 30;
-}
-
-// diting agent -> 社区主题 node 列表项（/api/nodes）
-function toNode(a, showBusiness, octx, now, showHardware) {
-  const m = db.getLatestMetric(a.id) || {};
-  const show = showBusiness === undefined ? businessVisible() : showBusiness !== false;
-  // 硬件档案：管理员手工录入（受控端不自动采集）。全局开关关闭或字段 hidden 时输出空值；
-  // arch 未填写时从 agent_platform（构建目标）派生，属于「零采集」的粗粒度信息。
-  const hw = hardware.publicFields(a, showHardware === undefined ? hardwareVisible() : showHardware);
-  return {
-    uuid: a.id,
-    name: a.name,
-    cpu_name: hw.cpu_name,
-    virtualization: hw.virtualization,
-    arch: hw.arch,
-    cpu_cores: Number(a.cores) || 0,
-    // 物理核心数需受控端探测（红线不采），恒 0 = 未知
-    cpu_physical_cores: 0,
-    os: a.os || '',
-    // 内核版本：管理员手工录入（受控端不采集），未填写/隐藏/全局关闭时为空串。
-    // 绝不回填 hostname 冒充。
-    kernel_version: hw.kernel_version,
-    // 参考面板约定：无 GPU 时 gpu_name = 'None'（玻璃拟态设计据此整行隐藏）
-    gpu_name: hw.gpu_name || 'None',
-    region: flagEmoji(a.country),
-    mem_total: Number(m[LOAD_FIELD_MAP.ram_total]) || 0,
-    swap_total: Number(m[LOAD_FIELD_MAP.swap_total]) || 0,
-    disk_total: Number(m[LOAD_FIELD_MAP.disk_total]) || 0,
-    weight: 0,
-    // 业务字段：受 public_show_business 控制，关闭时回退到主题约定的「未设置」值
-    price: show ? komariPrice(a) : -1,
-    billing_cycle: show ? komariBillingCycle(a) : 30,
-    // 协议占位：仅表示「支持该标记」，diting 没有自动续费周期任务。
-    // 主题据此渲染「自动续费」徽标，不代表服务端会真的自动延期。
-    auto_renewal: true,
-    currency: show ? (a.currency || '¥') : '$',
-    // 真实到期时间属业务字段，受 public_show_business 控制；关闭时回退到主题约定的"未设置"零值
-    expired_at: show && a.expire_at ? a.expire_at : '0001-01-01T00:00:00.0000000+00:00',
-    group: a.grp || '',
-    // 玻璃拟态设计的「厂商」不是独立字段：它从 name/public_remark/remark/tags/group/region
-    // 里做关键词匹配。把 diting 的 merchant 放进 tags，主题才能识别到商家（tags 默认不显示）。
-    // 属业务字段：public_show_business 关闭时一并清空。
-    tags: show ? (a.merchant || '') : '',
-    hidden: false,
-    public_remark: show ? (a.note || '') : '',
-    // monthly_quota_gb 为 GiB 口径（与 alerts/前端/AI 一致），对主题边界换算成字节。
-    traffic_limit: Number(a.monthly_quota_gb) > 0 ? Math.round(a.monthly_quota_gb * 1024 * 1024 * 1024) : 0,
-    traffic_limit_type: 'max',
-    created_at: new Date(a.created_at).toISOString(),
-    updated_at: new Date(a.last_seen || a.created_at).toISOString(),
-    // now 可选：批量/测试场景传入同一时刻，避免同一快照里各节点 ttl 因 Date.now() 漂移。
-    online: online.isOnline(a, now, octx),
-    ttl: online.onlineTtl(a, now, octx)
-  };
-}
-
-// diting metric -> 社区主题实时嵌套结构（/api/recent/{uuid} 与 WS 同构）
-// online/ttl 由调用方注入（toRealtime 不知 agent 心跳），故此处不填，
-// 由 snapshot()/recent 路由在组装时附加，避免重复计算。
-function toRealtime(m) {
-  if (!m) return null;
-  const out = {};
-  for (const [group, fields] of REALTIME_GROUPS) {
-    const nested = {};
-    for (const [key, col] of fields) nested[key] = Number(m[col]) || 0;
-    out[group] = nested;
-  }
-  out.connections = { tcp: 0, udp: 0 };
-  out.uptime = Number(m[LOAD_FIELD_MAP.uptime]) || 0;
-  out.process = Number(m[LOAD_FIELD_MAP.process]) || 0;
-  out.message = '';
-  out.updated_at = new Date(m.ts).toISOString();
-  return out;
-}
-
-function publicOpen() {
-  const ui = db.getUiSettings();
-  return ui.public_enabled !== false;
-}
-
-// 实时状态映射（供 JSON-RPC /api/rpc2 的 common:getNodesLatestStatus 使用）
-// 注意：这里返回的是参考面板原版 recordLike 扁平格式（含 online 字段），
-// 而非 toRealtime 的嵌套结构。主题 updateNodeStatuses 期望扁平字段：
-// L(node, status) => { online, time, cpu, ram, ram_total, swap, ... }
-function getNodesLatestStatus() {
-  if (!publicOpen()) return {};
-  // 游客出口：排除 pending 与 hidden 节点。
-  const agents = db.getPublicAgents();
-  // 批量场景一次性预取阈值上下文（3 次查询，与节点数无关），避免逐节点 N×2 查库
-  const octx = online.buildCtx();
-  const data = {};
-  for (const a of agents) {
-    const m = db.getLatestMetric(a.id);
-    if (!m) continue;
-    const rec = {
-      client: a.id,
-      time: new Date(m.ts).toISOString()
-    };
-    // 字段与顺序全部取自 LATEST_STATUS_FIELDS；null 列（gpu/connections）固定 0。
-    for (const [field, col] of LATEST_STATUS_FIELDS) {
-      rec[field] = col == null ? 0 : Number(m[col]) || 0;
-    }
-    rec.online = online.isOnline(a, undefined, octx);
-    rec.ttl = online.onlineTtl(a, undefined, octx);
-    rec.uptime = Number(m[LOAD_FIELD_MAP.uptime]) || 0;
-    data[a.id] = rec;
-  }
-  return data;
-}
-
-// 全量快照（供 WebSocket /api/clients 使用，结构与社区主题一致）。
-// 在每个 node 实时结构里透出 online 布尔与 ttl（精确心跳语义），
-// 社区主题既可用 online 数组也可逐节点判断，兼容官方两种取数方式。
-function snapshot() {
-  if (!publicOpen()) return { data: { online: [], data: {} }, status: 'success' };
-  // 游客出口：排除 pending 与 hidden 节点。
-  const agents = db.getPublicAgents();
-  const octx = online.buildCtx();
-  const onlineIds = [];
-  const data = {};
-  for (const a of agents) {
-    const on = online.isOnline(a, undefined, octx);
-    if (on) onlineIds.push(a.id);
-    const rt = toRealtime(db.getLatestMetric(a.id));
-    if (rt) data[a.id] = { ...rt, online: on, ttl: online.onlineTtl(a, undefined, octx) };
-  }
-  return { data: { online: onlineIds, data }, status: 'success' };
-}
-
 const guard = (req, res, next) => {
   if (!publicOpen()) return res.status(403).json({ status: 'error', message: 'public page disabled', data: null });
   next();
@@ -242,98 +74,6 @@ router.use((req, res, next) => {
   }
   next();
 });
-
-// 厂商别名：diting 的 merchant → 显示名映射，换算成玻璃拟态设计的
-// `Provider:alias1,alias2;...` 格式；未显式映射的 merchant 自动映射为自己，
-// 让后台「商家」直接显示为「厂商」而不是「未知厂商」。
-// 含分隔符的值跳过（会破坏主题解析格式），管理员可改用主题自身的配置项。
-function buildProviderAliases(aliases, merchants) {
-  const byDisplay = new Map();
-  const add = (display, alias) => {
-    const d = String(display || '').trim();
-    const a = String(alias || '').trim();
-    if (!d || !a || /[:;,]/.test(d) || /[:;,]/.test(a)) return;
-    if (!byDisplay.has(d)) byDisplay.set(d, new Set());
-    byDisplay.get(d).add(a);
-  };
-  const map = aliases && typeof aliases === 'object' ? aliases : {};
-  for (const [merchant, display] of Object.entries(map)) add(display || merchant, merchant);
-  const explicit = new Set(Object.keys(map).map((s) => String(s).trim()));
-  for (const merchant of merchants || []) {
-    const m = String(merchant || '').trim();
-    if (m && !explicit.has(m)) add(m, m);
-  }
-  return [...byDisplay.entries()].map(([d, set]) => `${d}:${[...set].join(',')}`).join(';');
-}
-
-// 官方 GET /api/public 的 data 与 RPC public:getPublicSettings 共用同一真源，
-// 避免 REST/RPC 两处各自写死字段导致漂移（方案 C5）。theme_settings 取当前启用
-// 主题「manifest 默认值 + 管理员保存值」的合并结果（方案 C6）。
-function publicSettings() {
-  const ui = db.getUiSettings();
-  // 官方默认主题名为 "default"（database/utils.go:42-44）；此前回退 'Mochi' 是历史值。
-  // 未配置/默认皮肤时统一回官方值，已配置具体主题时不受影响（Phase 3 C1 决策）。
-  const theme = ui.public_theme || 'default';
-  let themeSettings = {};
-  if (theme && theme !== 'default') {
-    const t = themeStore.getTheme(theme);
-    if (t && t.configuration) {
-      const checked = validators.validateManifest({ short: theme, name: t.name, configuration: t.configuration });
-      if (checked.ok && checked.value.configuration) {
-        const fields = checked.value.configuration.fields;
-        const merged = validators.mergeThemeConfig(fields, db.getThemeConfig(theme));
-        // 官方选择器（nodes/pingtasks）底层存 JSON 字符串，公开 API 输出时还原为数组。
-        for (const f of fields) {
-          if ((f.type === 'nodes' || f.type === 'pingtasks') && typeof merged[f.key] === 'string') {
-            try { merged[f.key] = JSON.parse(merged[f.key]); } catch { /* 值非法时保持字符串 */ }
-          }
-        }
-        // 仅对声明了 providerAliases 的主题注入（当前为玻璃拟态设计）：
-        // 主题自身配置优先，diting 的 merchant→display 映射与未映射 merchant 追加在后。
-        if (fields.some((f) => f.key === 'providerAliases')) {
-          const own = String(merged.providerAliases || '').trim();
-          const auto = ui.public_show_business !== false
-            ? buildProviderAliases(ui.provider_aliases, db.getPublicAgents().map((a) => a.merchant))
-            : '';
-          merged.providerAliases = [own, auto].filter(Boolean).join(';');
-        }
-        themeSettings = merged;
-      }
-    }
-  }
-  return {
-    cors_origin_check_enabled: false,
-    // 官方 GET /api/public 暴露站点自定义头/尾与描述（database/utils.go:88-103）。
-    // 与主题页字面量替换共用同一份 ui_settings（C5 单一真源）。
-    custom_body: ui.custom_body || '', custom_head: ui.custom_head || '',
-    description: ui.site_description || '',
-    disable_password_login: true,
-    oauth_enable: false, oauth_provider: '',
-    // 官方语义：record_enabled = retention.AllPositive（database/utils.go:97）。
-    // 硬编码 false 会让玻璃拟态设计直接跳过全部 ping 历史请求（首页卡片延迟/丢包恒 "-"）。
-    // 保留时长按 diting 实际口径：探测在明细表（METRICS_DETAIL_DAYS，默认 7 天 = 168h），
-    // 普通指标走 RETENTION_DAYS（默认 30 天 = 720h）。
-    ping_record_preserve_time: metricsPolicy.detailDays() * 24,
-    private_site: false,
-    record_enabled: true,
-    record_preserve_time: db.getRetentionDays() * 24,
-    sitename: ui.site_title || 'diting',
-    theme,
-    theme_settings: themeSettings,
-    // 注意：前端 LoadChart/PingChart 的 Y()/Pe()/Qe() 期望 cards 为【短名字符串数组】
-    // （如 "cpu"/"load"/"memory"/"disk"/"network"/"ping"），而非 {name} 对象数组。
-    // 对象数组会导致 includes/indexOf 永远 false，从而所有卡片不渲染。
-    chartDashboardTemplate: {
-      // gpu / gpuMemory / connections 已移除：diting 不采集（红线），这三张卡永远没有
-      // series（compat-metrics.js 刻意只断映射不删定义），保留只会让主题渲染空图，
-      // 用户还得改主题才能去掉。process / temperature 有真实数据源，保留。
-      cards: [
-        'cpu', 'load', 'memory', 'disk', 'network',
-        'temperature', 'process', 'traffic', 'ping', 'pingLoss'
-      ]
-    }
-  };
-}
 
 // GET /api/public —— 站点公开属性（主题用）
 router.get('/public', guard, (req, res) => {
