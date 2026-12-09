@@ -146,6 +146,37 @@ test('F7 聚合：跨天 session 按本地日切分；今天分母为已过去�
   assert.ok(h.outages.some((o) => o.ended_at == null), '当前不在线的尾部应列为进行中缺口');
 });
 
+// ---- 3b. hourly 聚合 -------------------------------------------------------
+
+test('F7 逐小时：最近 24 格、当前小时按已过时长、首条 session 之前为无数据', () => {
+  const id = db.createAgent({ name: 'f7-hourly' }).id;
+  const REF_OFFSET_MS = 19 * 3600 * 1000 + 45 * 60 * 1000; // 今天 19:45
+  const today0 = localMidnight(Date.now());
+  const now = today0 + REF_OFFSET_MS;
+  const y0 = localMidnight(today0 - 86400000);
+  // 昨天 23:00 → 今天 01:00
+  const s = y0 + 23 * 3600 * 1000;
+  const e = today0 + 1 * 3600 * 1000;
+  db.db.prepare('INSERT INTO online_sessions(agent_id,started_at,ended_at,end_reason) VALUES(?,?,?,?)')
+    .run(id, s, e, 'offline');
+
+  const h = db.onlineHistory(id, 7, now);
+  assert.strictEqual(h.hourly.length, 24, '固定 24 格');
+  const hr = (t) => { const d = new Date(t); d.setMinutes(0, 0, 0); return d.getTime(); };
+  const at = (t) => h.hourly.find((x) => x.ts === hr(t));
+
+  assert.strictEqual(at(s).pct, 100, '23:00 整小时在线');
+  assert.strictEqual(at(s).up_sec, 3600);
+  assert.strictEqual(at(today0).pct, 100, '00:00 整小时在线');
+  assert.strictEqual(at(e).pct, 0, '01:00 起已离线');
+  assert.strictEqual(at(y0 + 21 * 3600 * 1000).pct, null, '首条 session 之前的小时是无数据');
+
+  const last = h.hourly[23];
+  assert.strictEqual(last.ts, hr(now), '最后一格是当前小时');
+  assert.strictEqual(last.span_sec, 45 * 60, '当前小时按已过时长');
+  assert.strictEqual(last.up_sec, 0);
+});
+
 // ---- 4. 删除 / 保留 --------------------------------------------------------
 
 test('F7 删除：软删保留 online_sessions，purge 时清掉（F11 语义）', () => {
@@ -188,11 +219,13 @@ test('F7 API：管理端与公开端同形返回；公开列表附 uptime_30d', 
   assert.strictEqual(admin.body.daily.length, 7);
   assert.ok(Array.isArray(admin.body.outages));
   assert.ok('uptime_pct' in admin.body);
+  assert.strictEqual(admin.body.hourly.length, 24, '后台端点返回 24 格逐小时');
 
   const pub = await request(app).get(`/api/public/agents/${id}/online-history?days=7`);
   assert.strictEqual(pub.status, 200);
   assert.strictEqual(pub.body.daily.length, 7);
   assert.strictEqual(pub.body.uptime_pct, admin.body.uptime_pct);
+  assert.strictEqual(pub.body.hourly.length, 24, '公开端点返回同形 hourly');
 
   const list = await request(app).get('/api/public/agents');
   assert.strictEqual(list.status, 200);

@@ -361,6 +361,15 @@ export interface OnlineOutage {
   duration_sec: number;
 }
 
+// 逐小时心跳（最近 24 个本地小时）：span_sec 为实际覆盖时长（当前小时为已过时长），
+// pct=null 表示该小时早于首条在线记录（无数据，不应显示成 0% 停机）。
+export interface OnlineHour {
+  ts: number;
+  up_sec: number;
+  span_sec: number;
+  pct: number | null;
+}
+
 export interface OnlineHistory {
   days: number;
   since: number;
@@ -368,6 +377,8 @@ export interface OnlineHistory {
   daily: OnlineDay[];
   outages: OnlineOutage[];
   uptime_pct: number | null;
+  // 逐小时心跳；旧服务端不返回该字段，前端缺省不渲染。
+  hourly?: OnlineHour[];
 }
 
 // F4：探测可用率聚合（/probes?availability=1）。
