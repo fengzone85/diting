@@ -14,3 +14,13 @@ server/git_hash.txt
 # 工作区真相源（只写工作区，不进 GitHub）
 DEVLOG.md
 /CHANGELOG.md
+# AI 协作入口（仓库外 /data/simple-probe/）
+AGENTS.md
+AI_README.md
+.codebuddy/
+project-center/
+dev-docs/
+dev-scripts/
+dev-assets/
+dev-refs/
+记录/
