@@ -264,8 +264,6 @@ onUnmounted(() => {
           :build-time="buildTime"
           :hash="hash"
           :agent-latest="agentLatest"
-          :ip="appState.visitor?.ip"
-          :browser="appState.visitor?.browser"
         />
       </main>
     </div>

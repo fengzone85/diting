@@ -5,6 +5,7 @@ import { useApp } from './composables/useApp';
 import { t } from './composables/useI18n';
 import { publicApi } from './services/publicApi';
 import AppFooter from './components/AppFooter.vue';
+import VisitorPill from './components/VisitorPill.vue';
 
 const { state } = useApp();
 
@@ -75,8 +76,12 @@ const cvLabel: Record<string, string> = {
       :build-time="buildTime"
       :hash="hash"
       :agent-latest="agentLatest"
-      :ip="state.visitor?.ip"
-      :browser="state.visitor?.browser"
+    />
+    <!-- 访客信息：对齐 Komari Glassmorphism 的底部居中胶囊（仅公开页） -->
+    <VisitorPill
+      v-if="!isAdminRoute && state.visitor"
+      :ip="state.visitor.ip"
+      :browser="state.visitor.browser"
     />
 
     <!-- 色觉辅助提示条 -->
