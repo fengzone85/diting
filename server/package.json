@@ -10,6 +10,9 @@
     "e2e:tokens": "node test/e2e/api-tokens.e2e.mjs",
     "e2e:menu": "node test/e2e/admin-sidebar.e2e.mjs",
     "e2e:pages": "node test/e2e/admin-pages.e2e.mjs",
+    "e2e:notify": "node test/e2e/admin-notify.e2e.mjs",
+    "e2e:theme": "node test/e2e/admin-theme.e2e.mjs",
+    "e2e:panels": "node test/e2e/admin-notify.e2e.mjs && sleep 12 && node test/e2e/admin-theme.e2e.mjs",
     "lint": "eslint ."
   },
   "dependencies": {
