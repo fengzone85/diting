@@ -31,7 +31,16 @@ function clamp(v, min, max) {
   return Math.max(min, Math.min(v, max));
 }
 
+// 公开可见性：RPC 与 REST 共用同一判定——隐藏（hidden）或待确认（pending）的节点
+// 对游客不可见。返回 null 表示不可访问，调用方按空结果处理，避免暴露节点是否存在。
+function publicAgentId(id) {
+  if (!id) return null;
+  return db.getPublicAgent(String(id)) ? String(id) : null;
+}
+
 function getMetricsRange(agentId, { hours = 1, maxPoints = 100 } = {}) {
+  // 公开可见性：隐藏节点不返回任何时序数据。
+  if (!publicAgentId(agentId)) return Promise.resolve([]);
   hours = clamp(Math.floor(Number(hours) || 0), 0, 720);
   maxPoints = clamp(Math.floor(Number(maxPoints) || 0), 0, 5000);
   const since = Date.now() - hours * 3600 * 1000;
@@ -41,6 +50,8 @@ function getMetricsRange(agentId, { hours = 1, maxPoints = 100 } = {}) {
 }
 
 async function getProbeRecords({ hours = 1, maxCount = 100, entityId } = {}) {
+  // 公开可见性：指定隐藏节点时返回空，不做任何采样查询。
+  if (entityId && !publicAgentId(entityId)) return [];
   hours = clamp(Math.floor(Number(hours) || 0), 0, 720);
   maxCount = clamp(Math.floor(Number(maxCount) || 0), 0, 5000);
   const since = Date.now() - hours * 3600 * 1000;
@@ -93,6 +104,10 @@ async function getRecords(params = {}, defaultHours = 1) {
   const metricKeys = Array.isArray(params.metric_keys) ? params.metric_keys : null;
   const nowIso = new Date().toISOString();
   const fromIso = new Date(Date.now() - hours * 3600 * 1000).toISOString();
+  // 公开可见性：隐藏/待确认节点返回空结果，不暴露节点是否存在。
+  if (entityId && !publicAgentId(entityId)) {
+    return metricKeys ? { count: 0, recordsByClient: {}, from: fromIso, to: nowIso } : [];
+  }
 
   // ping 类型：从 probes 抽延迟
   if (params.type === 'ping' || (metricKeys && metricKeys.some(k => k.startsWith('ping')))) {
@@ -214,9 +229,12 @@ function getPublicPingTasks(params = {}) {
  * entityId 是 diting 超集（官方方法无参），仅用于单节点详情页过滤，登记为 A3 偏差。
  */
 function officialPingTasks(entityId) {
+  // 公开可见性：隐藏/待确认节点不产生任务，也不出现在 clients 聚合里。
+  if (entityId && !publicAgentId(entityId)) return [];
+  const visible = new Set(db.getPublicAgents().map((a) => a.id));
   const since = Date.now() - 24 * 3600 * 1000;
   const rows = (db.metricsProbesAll(since, 2000) || [])
-    .filter(r => r.probes != null && (!entityId || r.agent_id === entityId));
+    .filter(r => r.probes != null && visible.has(r.agent_id) && (!entityId || r.agent_id === entityId));
   const byName = new Map();
   rows.forEach(r => {
     try {
@@ -408,7 +426,10 @@ function nodeFilter(params = {}) {
   if (Array.isArray(params.uuids)) {
     for (const x of params.uuids) if (typeof x === 'string' && x) ids.push(x);
   }
-  return ids.length ? new Set(ids) : null;
+  if (!ids.length) return null;
+  // 公开可见性：隐藏/待确认的 uuid 直接从过滤集合中剔除。
+  const visible = new Set(db.getPublicAgents().map((a) => a.id));
+  return new Set(ids.filter((id) => visible.has(id)));
 }
 
 // ===== 方法表注册 =====
@@ -444,7 +465,7 @@ registerMethod('rpc.getHelp', (params = {}) => METHODS.get('rpc.help')(params));
 
 registerMethod('common:getNodes', (params = {}) => {
   const wanted = nodeFilter(params);
-  const agents = db.getMonitoredAgents().filter(a => !wanted || wanted.has(a.id));
+  const agents = db.getPublicAgents().filter(a => !wanted || wanted.has(a.id));
   return Object.fromEntries(agents.map(a => [a.id, toNode(a)]));
 });
 registerMethod('common:getNodesLatestStatus', (params = {}) => {
@@ -456,7 +477,7 @@ registerMethod('common:getNodesLatestStatus', (params = {}) => {
 // 上游官方返回 { count, records: []flatRecord }（web/rpc/jsonrpc/common.go:536-542），
 // 默认主题 LoadChart 的实时页签读 e.records 并按扁平字段取值；此前返回嵌套结构的裸数组 → 空图。
 registerMethod('common:getNodeRecentStatus', (params = {}) => {
-  const a = db.getAgent(params.uuid);
+  const a = db.getPublicAgent(params.uuid);
   if (!a) return { count: 0, records: [] };
   const m = db.getLatestMetric(a.id);
   if (!m) return { count: 0, records: [] };
@@ -474,9 +495,9 @@ registerMethod('common:getBackendVersion', () => ({ hash: '-', version: 'diting-
 registerMethod('public:getMe', () => ({ logged_in: false, username: 'Guest', sso_id: '', sso_type: '', uuid: '' }));
 registerMethod('public:getVersion', () => ({ hash: '-', version: 'diting-compat' }));
 registerMethod('public:getPublicSettings', getPublicInfo);
-registerMethod('public:getNodesInformation', () => Object.fromEntries(db.getMonitoredAgents().map(a => [a.id, toNode(a)])));
+registerMethod('public:getNodesInformation', () => Object.fromEntries(db.getPublicAgents().map(a => [a.id, toNode(a)])));
 registerMethod('public:getClientRecentRecords', (params = {}) => {
-  const a = db.getAgent(params.uuid);
+  const a = db.getPublicAgent(params.uuid);
   if (!a) return [];
   const rt = toRealtime(db.getLatestMetric(a.id));
   return rt ? [rt] : [];

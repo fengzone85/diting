@@ -34,7 +34,7 @@ router.get('/public/overview', (req, res) => {
   if (ui.public_enabled === false) return publicDisabled(res);
   const octx = online.buildCtx();
   const now = Date.now();
-  const agents = db.getMonitoredAgents();
+  const agents = db.getPublicAgents();
   let onlineCount = 0;
   let cpuSum = 0, memSum = 0, cpuCount = 0, memCount = 0;
   const groups = {};
@@ -81,7 +81,7 @@ router.get('/public/agents', (req, res) => {
   const octx = online.buildCtx();
   const now = Date.now();
   const uptime30d = getUptime30d();
-  const list = db.getMonitoredAgents().map((a) => {
+  const list = db.getPublicAgents().map((a) => {
     const latest = db.getLatestMetric(a.id);
     const isOn = online.isOnline(a, now, octx);
     const m = isOn && latest ? latest : null;
@@ -182,9 +182,17 @@ router.get('/public/agents/sparklines', asyncHandler(async (req, res) => {
   const sqlUntil = custom ? until : null;
   const onlyId = typeof req.query.id === 'string' && req.query.id ? req.query.id : null;
   const cacheKey = custom ? `c:${since}:${until}|${onlyId || '*'}` : `${range}|${onlyId || '*'}`;
+  // 公开可见性：隐藏节点不得出现在迷你图中（含缓存命中的旧数据）。
+  // hidden 切换后最多延迟一个缓存 TTL（SPARK_CACHE_TTL）被全量视图感知。
+  const visible = new Set(db.getPublicAgents().map((a) => a.id));
+  if (onlyId && !visible.has(onlyId)) return res.json({});
   const cached = sparkCache.get(cacheKey);
   if (cached && Date.now() - cached.ts < SPARK_CACHE_TTL) {
-    return res.json(cached.data);
+    const filtered = {};
+    for (const [id, v] of Object.entries(cached.data)) {
+      if (visible.has(id)) filtered[id] = v;
+    }
+    return res.json(filtered);
   }
   // 游客详情页只需单节点历史，避免拉全量；缺省行为保持全量兼容。
   // 用只含指标列（不含 probes 大字段）的轻量查询，避免 SELECT * 物化全行（30d 5.3s -> 2.3s）
@@ -207,7 +215,7 @@ router.get('/public/agents/sparklines', asyncHandler(async (req, res) => {
   // 有 id 的单节点请求（详情页磁盘耗尽预测）：SQL 层已按 range 上限采样（30d→2000 足够线性外推），
   // 此处 downsampleSparklines 仅作幂等兜底（SQL 采样已保留首尾点，若点数已≤mp 会原样返回）。
   // since/until 均已由 SQL WHERE 限定；这里保留一次兜底过滤，防御 worker 回落路径的口径差异。
-  const byAgent = downsampleSparklines(rows.filter(r => r.ts >= since && r.ts <= until), mp);
+  const byAgent = downsampleSparklines(rows.filter(r => visible.has(r.agent_id) && r.ts >= since && r.ts <= until), mp);
   for (const id of Object.keys(byAgent)) {
     byAgent[id] = byAgent[id].map(r => ({
       ts: r.ts, cpu: r.cpu, mem_pct: r.mem_pct, disk_pct: r.disk_pct,
@@ -229,7 +237,7 @@ router.get('/public/agents/sparklines', asyncHandler(async (req, res) => {
 router.get('/public/agents/:id/online-history', (req, res) => {
   const ui = db.getUiSettings();
   if (ui.public_enabled === false) return publicDisabled(res);
-  const a = db.getAgent(req.params.id);
+  const a = db.getPublicAgent(req.params.id);
   if (!a) return res.status(404).json({ error: 'agent not found' });
   const days = Math.min(90, Math.max(1, Math.floor(Number(req.query.days) || 30)));
   res.json(db.onlineHistory(a.id, days));
@@ -246,7 +254,7 @@ const DISK_TREND_MAX_POINTS = 300;
 router.get('/public/agents/:id/disk-trend', (req, res) => {
   const ui = db.getUiSettings();
   if (ui.public_enabled === false) return publicDisabled(res);
-  const a = db.getAgent(req.params.id);
+  const a = db.getPublicAgent(req.params.id);
   if (!a) return res.status(404).json({ error: 'agent not found' });
   const days = Math.min(30, Math.max(1, Math.floor(Number(req.query.days) || 30)));
   const mp = clampInt(req.query.max_points, 2, DISK_TREND_MAX_POINTS) || DISK_TREND_DEFAULT_POINTS;
@@ -278,7 +286,7 @@ router.get('/public/agents/:id/disk-trend', (req, res) => {
 router.get('/public/agents/:id/probes', asyncHandler(async (req, res) => {
   const ui = db.getUiSettings();
   if (ui.public_enabled === false) return publicDisabled(res);
-  const a = db.getAgent(req.params.id);
+  const a = db.getPublicAgent(req.params.id);
   if (!a) return res.status(404).json({ error: 'agent not found' });
   // 自定义时间窗（对齐 Glass PingChart 的「自定义」），规则与 sparklines 完全一致。
   const win = parseCustomWindow(req.query);

@@ -104,6 +104,7 @@ const regionName = (code?: string) => {
             <td class="px-3 py-3 align-middle">
               <div class="flex min-w-0 items-center gap-2">
                 <span class="truncate font-semibold">{{ agent.name }}</span>
+                <span v-if="agent.hidden" class="shrink-0 rounded bg-slate-500/15 px-1.5 py-0.5 text-[10px] font-normal text-slate-300" :title="t('agent.publicHiddenHint')">{{ t('agent.hiddenBadge') }}</span>
                 <span v-if="agent.alert?.muted" class="shrink-0 rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-normal text-rose-300">{{ t('common.muted') }}</span>
                 <span v-else-if="agent.alert?.overridden" class="shrink-0 rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-normal text-violet-300">{{ t('common.custom') }}</span>
               </div>

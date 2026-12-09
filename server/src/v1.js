@@ -159,19 +159,20 @@ router.get('/nodes', (req, res) => {
   const showHw = hardwareVisible();
   // 批量：一次预取阈值上下文，避免逐节点查库
   const octx = online.buildCtx();
-  ok(res, db.getMonitoredAgents().map((a) => toNode(a, show, octx, showHw)));
+  // 游客出口：排除 pending 与 hidden 节点。
+  ok(res, db.getPublicAgents().map((a) => toNode(a, show, octx, showHw)));
 });
 
 // GET /api/v1/nodes/:uuid —— 单节点详情（基础信息 + 实时 + 能力声明）
 router.get('/nodes/:uuid', (req, res) => {
-  const a = db.getAgent(req.params.uuid);
+  const a = db.getPublicAgent(req.params.uuid);
   if (!a) return res.status(404).json({ code: 1, message: 'node not found', data: null });
   ok(res, { node: toNode(a, businessVisible(), undefined, hardwareVisible()), realtime: toRealtime(db.getLatestMetric(a.id)), capability: CAPABILITY });
 });
 
 // GET /api/v1/nodes/:uuid/metrics?hours=24&max_points=100 —— 时序指标（标准字段）
 router.get('/nodes/:uuid/metrics', (req, res) => {
-  const a = db.getAgent(req.params.uuid);
+  const a = db.getPublicAgent(req.params.uuid);
   if (!a) return res.status(404).json({ code: 1, message: 'node not found', data: null });
   const hours = clamp(Math.floor(Number(req.query.hours) || 0), 0, 720);
   const maxPoints = clamp(Math.floor(Number(req.query.max_points) || 0), 0, 5000);
@@ -202,7 +203,7 @@ router.get('/nodes/:uuid/metrics', (req, res) => {
 
 // GET /api/v1/nodes/:uuid/records?hours=24&max_points=100 —— 历史探针记录（ping）
 router.get('/nodes/:uuid/records', (req, res) => {
-  const a = db.getAgent(req.params.uuid);
+  const a = db.getPublicAgent(req.params.uuid);
   if (!a) return res.status(404).json({ code: 1, message: 'node not found', data: null });
   const hours = clamp(Math.floor(Number(req.query.hours) || 0), 0, 720);
   const maxCount = clamp(Math.floor(Number(req.query.max_points) || 0), 0, 5000);
@@ -225,7 +226,7 @@ router.get('/nodes/:uuid/records', (req, res) => {
 
 // GET /api/v1/nodes/:uuid/capability —— 能力声明（adapter/模板据此隐藏字段）
 router.get('/nodes/:uuid/capability', (req, res) => {
-  const a = db.getAgent(req.params.uuid);
+  const a = db.getPublicAgent(req.params.uuid);
   if (!a) return res.status(404).json({ code: 1, message: 'node not found', data: null });
   ok(res, Object.assign({}, CAPABILITY, { probes_targets: (a.probe_targets || '').split(',').filter(Boolean) }));
 });

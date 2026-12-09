@@ -37,9 +37,9 @@ after(() => {
   db.db.close();
 });
 
-test('门面导出仍为 183 个，1C 内部清理方法不公开', () => {
-  // 183 = 原 182 + getMetricsDiskTrendOne（2026-12-05 磁盘耗尽预测专用三列查询）
-  assert.equal(Object.keys(db).length, 183);
+test('门面导出仍为 185 个，1C 内部清理方法不公开', () => {
+  // 185 = 原 183 + getPublicAgents/getPublicAgent（2026-12-09 节点公开可见性）
+  assert.equal(Object.keys(db).length, 185);
   for (const key of [
     'purgeAlertState', 'purgeAlertOverride', 'listExpiredDeletedAgentIds', 'hardDeleteAgent',
     'purgeAgentOnlineSessions', 'purgeAgentHour', 'evictTrafficCache', 'pruneMetrics',

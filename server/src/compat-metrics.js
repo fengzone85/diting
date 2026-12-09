@@ -93,6 +93,11 @@ function queryMetrics({ metric_keys = [], entity_ids = [], entity_id, hours = 1,
   if (!Array.isArray(entity_ids)) entity_ids = [];
   if (!Array.isArray(metric_keys)) metric_keys = [];
   entity_ids = entity_ids.slice(0, 50);
+  // 公开可见性：隐藏/待确认节点不参与查询，直接丢弃请求中的 uuid。
+  if (entity_ids.length) {
+    const visible = new Set(db.getPublicAgents().map((a) => a.id));
+    entity_ids = entity_ids.filter((id) => visible.has(id));
+  }
   metric_keys = metric_keys.slice(0, 32);
   const since = Date.now() - hours * 3600 * 1000;
   const end = new Date().toISOString();
