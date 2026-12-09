@@ -14,6 +14,8 @@ const props = defineProps<{
   meta?: PublicMeta | null;
   ip?: string;
   browser?: string;
+  /** 公开页页脚用玻璃面板样式；后台页脚仍保持无底色的紧凑排布 */
+  panel?: boolean;
 }>();
 
 const socialItems = computed(() => {
@@ -31,8 +33,14 @@ const socialItems = computed(() => {
 </script>
 
 <template>
-  <footer class="app-footer mx-auto mt-12 w-full max-w-[1280px] px-4 py-4 text-xs text-secondary">
-    <div class="flex w-full flex-row flex-wrap items-center justify-between gap-3">
+  <footer
+    class="app-footer mx-auto w-full max-w-[1280px] px-4 text-xs text-secondary sm:px-6"
+    :class="panel ? 'mt-8 pb-6' : 'mt-12 py-4'"
+  >
+    <div
+      class="flex w-full flex-row flex-wrap items-center justify-between gap-3"
+      :class="panel ? 'inner-panel px-4 py-3' : ''"
+    >
       <!-- 左侧：版权 + IP 两排 -->
       <div class="flex flex-col gap-0.5">
         <div class="flex items-center gap-1">

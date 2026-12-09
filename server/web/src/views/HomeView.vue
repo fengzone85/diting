@@ -151,11 +151,6 @@ const announcement = computed(() => {
           </div>
         </template>
       </template>
-
-      <!-- 访客信息：设置里开启 visitor_info 才会下发（IP + 浏览器） -->
-      <p v-if="state.visitor" class="mt-6 text-center text-xs text-slate-500">
-        {{ state.visitor.ip }} · {{ state.visitor.browser }}
-      </p>
     </main>
   </div>
 </template>
