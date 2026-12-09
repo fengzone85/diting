@@ -135,8 +135,25 @@ test('convertSummary：按手工汇率折算，缺汇率的币种不计入总额
   assert.equal(conv.fx_updated_at, 123);
 });
 
-test('convertSummary：非法/非正汇率视同缺失，不做隐式 1:1', () => {
+test('convertSummary：自动汇率是 base→symbol，读取时反转为 symbol→base', () => {
   const s = summarizeByCurrency([
+    { price: 200, billing_cycle: 30, expire_at: '2026-12-31', currency: '$' },
+  ], NOW);
+  const conv = convertSummary(s, {
+    base_currency: 'CNY',
+    rates: {},
+    source: 'api',
+    // 汇率源语义：1 CNY = 0.15 USD；折算时必须按 1 USD = 6.666… CNY
+    api: { provider: 'test', base: 'CNY', rates: { USD: 0.15 }, updated_at: 9, status: 'ok' },
+  });
+  assert.equal(conv.by_currency.USD.rate, 1 / 0.15);
+  assert.equal(conv.by_currency.USD.converted.total_value, 1333.33);
+  assert.equal(conv.total_value, 1333.33);
+  // 访客显示币种仍是「1 标准币 = N 目标币」
+  assert.equal(conv.display_rates.USD, 0.15);
+});
+
+test('convertSummary：非法/非正汇率视同缺失，不做隐式 1:1', () => {  const s = summarizeByCurrency([
     { price: 100, billing_cycle: 30, expire_at: '2026-12-31', currency: '$' },
   ], NOW);
   for (const rates of [{ $: 0 }, { $: -1 }, { $: 'abc' }]) {

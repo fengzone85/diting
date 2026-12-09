@@ -426,6 +426,7 @@ export const enUS: Record<string, string> = {
   'settings.fxLastFail': 'Last failure: {msg} (previous rates kept)',
   'settings.fxRefreshFailed': 'Rate fetch failed',
   'settings.fxSaveFirst': 'Save the Auto source first, then refresh',
+  'settings.fxAutoRatesHint': 'In Auto mode the rates shown come from the latest server fetch (read-only); missing currencies fall back to manual values.',
   // Database backup (policy is set here; execution happens on the host via diting.sh + cron)
   'settings.backup': 'Database Backup',
   'settings.backupHint': 'Backups run on the host (the container cannot access the host backup dir). This page only sets the policy — first install the host schedule: sudo bash diting.sh --backup-schedule install (cron fires daily; the period below decides whether to actually run, so changes take effect immediately without rebuilding the schedule).',

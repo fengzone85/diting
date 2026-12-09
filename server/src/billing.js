@@ -191,7 +191,15 @@ function convertSummary(summary, cfg = {}) {
   // source=api 时以自动汇率为准，缺的币种回退到手工值（仍缺则进 missing）。
   // 兼容旧符号键（历史设置里存的是 '¥'/'$'），读时统一转 ISO。
   const manualRates = (cfg && cfg.rates) || {};
-  const apiRates = (cfg && cfg.source === 'api' && cfg.api && cfg.api.rates) || {};
+  const apiRatesRaw = (cfg && cfg.source === 'api' && cfg.api && cfg.api.rates) || {};
+  // 汇率源（Frankfurter / er-api）返回的是「1 标准币 = N 目标币」（base→symbol），
+  // 而手工汇率与折算口径是「1 目标币 = N 标准币」（symbol→base）。
+  // 读取时统一反转：既修正折算方向，也兼容升级前/尚未刷新的旧快照（无需迁移）。
+  const apiRates = {};
+  for (const [k, v] of Object.entries(apiRatesRaw)) {
+    const n = Number(v);
+    if (Number.isFinite(n) && n > 0) apiRates[k] = 1 / n;
+  }
   const rawRates = { ...manualRates, ...apiRates };
   const rates = {};
   for (const [k, v] of Object.entries(rawRates)) {

@@ -428,6 +428,7 @@ export const zhCN: Record<string, string> = {
   'settings.fxLastFail': '上次失败：{msg}（已保留旧汇率）',
   'settings.fxRefreshFailed': '汇率拉取失败',
   'settings.fxSaveFirst': '请先保存为「自动」汇率后再刷新',
+  'settings.fxAutoRatesHint': '自动模式下汇率为服务端最近一次拉取结果（只读）；缺失币种回退手工值。',
   // 数据库备份（策略在此下发，实际由宿主机 diting.sh + cron 执行）
   'settings.backup': '数据库备份',
   'settings.backupHint': '备份在宿主机执行（容器内访问不到宿主备份目录）。这里只下发策略，需先在宿主机安装定时任务：sudo bash diting.sh --backup-schedule install（cron 每日触发，周期由下方配置决定，改动即时生效、无需重建定时任务）。',

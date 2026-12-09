@@ -43,6 +43,25 @@ const fxSource = ref<'manual' | 'api'>('manual');
 const base = computed(() => props.billing.base_currency || 'CNY');
 const otherCurrencies = computed(() => CURRENCY_OPTIONS.filter((c) => c.code !== base.value));
 
+// 实际生效汇率（目标币 → 标准币）：自动模式下用最近一次拉取快照覆盖手工值。
+// 汇率源返回「1 标准币 = N 目标币」，这里反转后才能与输入框/折算口径一致。
+const effectiveRates = computed(() => {
+  if (props.billing.source !== 'api') return props.billing.rates;
+  const raw = (fxInfo.value && fxInfo.value.rates) || (props.billing.api && props.billing.api.rates) || {};
+  const out = { ...props.billing.rates };
+  for (const [k, v] of Object.entries(raw)) {
+    const n = Number(v);
+    if (Number.isFinite(n) && n > 0) out[k] = 1 / n;
+  }
+  return out;
+});
+const ratesUpdatedAt = computed(() => {
+  if (props.billing.source !== 'api') return props.billing.updated_at;
+  return (fxInfo.value && fxInfo.value.updated_at)
+    || (props.billing.api && props.billing.api.updated_at)
+    || 0;
+});
+
 const fxStatusText = computed(() => {
   const a = fxInfo.value;
   if (!a) return '';
@@ -117,7 +136,7 @@ onMounted(() => { void loadFxStatus(); });
     <h2 class="mb-1 text-lg font-semibold">{{ t('settings.billingTitle') }}</h2>
     <p class="mb-4 text-xs text-secondary">{{ t('settings.billingHint') }}</p>
 
-    <!-- 汇率来源：manual 零外呼；api 由服务端每日拉取（切换后先保存，再点「立即刷新」） -->
+    <!-- 汇率来源：manual 零外呼；api 由服务端每日拉取（立即刷新会自动保存来源） -->
     <div class="mb-3 flex flex-wrap items-center gap-2">
       <button
         v-for="o in FX_SOURCES"
@@ -135,6 +154,7 @@ onMounted(() => { void loadFxStatus(); });
     </div>
     <p v-if="fxError" class="mb-3 text-xs text-rose-400">{{ fxError }}</p>
     <p v-else-if="fxStatusText" class="mb-3 text-xs text-secondary">{{ fxStatusText }}</p>
+    <p v-if="props.billing.source === 'api'" class="mb-3 text-xs text-secondary">{{ t('settings.fxAutoRatesHint') }}</p>
 
     <label class="mb-1 block text-sm text-secondary">{{ t('settings.billingBase') }}</label>
     <select
@@ -149,19 +169,20 @@ onMounted(() => { void loadFxStatus(); });
       <div v-for="c in otherCurrencies" :key="c.code">
         <label class="mb-1 block text-xs text-secondary">1 {{ c.code }} ({{ c.symbol }}) = ? {{ base }}</label>
         <input
-          :value="props.billing.rates[c.code] ?? ''"
+          :value="effectiveRates[c.code] ?? ''"
           type="number"
           min="0"
           step="0.0001"
+          :disabled="props.billing.source === 'api'"
           :placeholder="t('settings.billingRateEmpty')"
-          class="field-control h-9 w-full"
+          class="field-control h-9 w-full disabled:opacity-70"
           @input="setRate(c.code, ($event.target as HTMLInputElement).value)"
         />
       </div>
     </div>
 
-    <p v-if="props.billing.updated_at" class="mt-3 text-xs text-secondary">
-      {{ t('settings.billingUpdatedAt', { time: new Date(props.billing.updated_at).toLocaleString() }) }}
+    <p v-if="ratesUpdatedAt" class="mt-3 text-xs text-secondary">
+      {{ t('settings.billingUpdatedAt', { time: new Date(ratesUpdatedAt).toLocaleString() }) }}
     </p>
   </div>
 </template>
