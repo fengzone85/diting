@@ -65,6 +65,7 @@ const EXPECTED = [
   'GET /ai/status',
   'GET /ai/usage',
   'GET /billing',
+  'GET /ca.pem',
   'GET /client-ip',
   'GET /fx/status',
   'GET /hardware-options',

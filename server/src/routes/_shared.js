@@ -16,6 +16,7 @@ const db = require('../db');
 const { CURRENCIES, normalizeCurrency } = require('../billing');
 const { rateLimitTouch, bucketKey } = require('../ratelimit');
 const { auditLog } = require('../auth');
+const { getAgentCa } = require('../agent-ca');
 
 // ---- 应用层限流（兜底，不依赖 Nginx）：每 IP 每 10s 最多 60 次 ----
 // /report 已由 Nginx 单独限流，此处放行。trust proxy 已在 server.js 启用，req.ip 为真实客户端。
@@ -179,20 +180,35 @@ function buildInstallCommands(serverUrl, agentId, agentToken, interval, probeTar
   const ptArg = probeTargets ? ` --probe-targets ${shQuote(probeTargets)}` : '';
   const ptEnv = probeTargets ? ` -e PROBE_TARGETS=${shQuote(probeTargets)}` : '';
   const ptWin = probeTargets ? ` -ProbeTargets ${psQuote(probeTargets)}` : '';
+  // 本地私有 CA：仅 https 安装需要（http://localhost 本机安装不需要 TLS 信任）。
+  // 命令内同时给出 CA 地址与 SHA-256 指纹：安装脚本首次下载 CA 时可以不校验证书，
+  // 但必须校验指纹——指纹来自已认证后台，可阻断首次引导的中间人替换。
+  const base = String(serverUrl || '').replace(/\/+$/, '');
+  const ca = /^https:\/\//i.test(base) ? getAgentCa() : null;
+  const caUrl = ca ? `${base}/api/ca.pem` : '';
+  const caArg = ca ? ` --ca-url ${shQuote(caUrl)} --ca-sha256 ${shQuote(ca.sha256)}` : '';
+  const caWin = ca ? ` -CaUrl ${psQuote(caUrl)} -CaSha256 ${psQuote(ca.sha256)}` : '';
+  const caDocker = ca
+    ? `curl -kfsSL ${shQuote(caUrl)} -o /tmp/diting-ca.pem && echo ${shQuote(`${ca.sha256}  /tmp/diting-ca.pem`)} | sha256sum -c - && `
+    : '';
+  const caMount = ca
+    ? ` \\\n     -v /tmp/diting-ca.pem:/etc/diting/ca.pem:ro -e SSL_CERT_FILE=/etc/diting/ca.pem`
+    : '';
   // 原生版采用下载后执行风格：先下载成文件、chmod +x、再 sudo 执行（相对 curl|bash 更透明、可审阅）。
   const native = `curl -fsSL ${REPO_BASE}/diting.sh -o diting.sh
 chmod +x diting.sh
-sudo ./diting.sh --install-agent --repo ${REPO_BASE} --server ${shQuote(serverUrl)} --id ${shQuote(agentId)} --token ${shQuote(agentToken)} --interval ${iv} --month-rotate ${mr}${ptArg}`;
+sudo ./diting.sh --install-agent --repo ${REPO_BASE} --server ${shQuote(serverUrl)} --id ${shQuote(agentId)} --token ${shQuote(agentToken)} --interval ${iv} --month-rotate ${mr}${ptArg}${caArg}`;
   // Docker 版（M3 起 Go scratch 镜像，~7.5MB）：--network host 取真实流量；
   // /:/host:ro 是宿主磁盘监控的结构性依赖（见 agent-go/docker-compose.yml 注释）；
   // cap_drop ALL + no-new-privileges（纯 TCP 探测无需 NET_RAW）。
-  const docker = `docker build -t diting-agent ${AGENT_GIT_REPO} \\\n  && docker run -d --name diting-agent --restart unless-stopped \\\n     --network host --cap-drop ALL --security-opt no-new-privileges:true \\\n     -e SERVER_URL=${shQuote(serverUrl)} -e AGENT_ID=${shQuote(agentId)} -e AGENT_TOKEN=${shQuote(agentToken)} -e INTERVAL=${iv} -e MONTH_ROTATE=${mr} -e DISK_PATH=/host${ptEnv} \\\n     -v /:/host:ro \\\n     diting-agent`;
+  // 有本地 CA 时先下载并校验，再挂进容器供 Go 的 SSL_CERT_FILE 使用。
+  const docker = `${caDocker}docker build -t diting-agent ${AGENT_GIT_REPO} \\\n  && docker run -d --name diting-agent --restart unless-stopped \\\n     --network host --cap-drop ALL --security-opt no-new-privileges:true \\\n     -e SERVER_URL=${shQuote(serverUrl)} -e AGENT_ID=${shQuote(agentId)} -e AGENT_TOKEN=${shQuote(agentToken)} -e INTERVAL=${iv} -e MONTH_ROTATE=${mr} -e DISK_PATH=/host${ptEnv} \\\n     -v /:/host:ro${caMount} \\\n     diting-agent`;
   // Windows 版（M3 起 Go 单二进制）：一条 PowerShell 命令。外层用双引号、内部一律
   // 单引号，避免引号嵌套。install-go.ps1 从 GitHub Release 下载 diting-agent.exe
   // （SHA256 校验）并注册计划任务（AtStartup/LocalService/自动重启/单实例互斥）。
   // 需以管理员身份运行。GO_RELEASE = agent-go Release 下载基址（latest）。
   const GO_RELEASE = 'https://github.com/fengzone85/diting/releases/latest/download';
-  const windows = `powershell -NoProfile -ExecutionPolicy Bypass -Command "\`$p=Join-Path \`$env:TEMP 'diting-go-install.ps1'; iwr '${REPO_BASE}/agent-go/install-go.ps1' -OutFile \`$p -UseBasicParsing; & \`$p -RepoBase '${GO_RELEASE}' -ServerUrl ${psQuote(serverUrl)} -AgentId ${psQuote(agentId)} -AgentToken ${psQuote(agentToken)} -Interval ${iv} -MonthRotate ${mr}${ptWin}"`;
+  const windows = `powershell -NoProfile -ExecutionPolicy Bypass -Command "\`$p=Join-Path \`$env:TEMP 'diting-go-install.ps1'; iwr '${REPO_BASE}/agent-go/install-go.ps1' -OutFile \`$p -UseBasicParsing; & \`$p -RepoBase '${GO_RELEASE}' -ServerUrl ${psQuote(serverUrl)} -AgentId ${psQuote(agentId)} -AgentToken ${psQuote(agentToken)} -Interval ${iv} -MonthRotate ${mr}${ptWin}${caWin}"`;
   // Docker 版（M3 起同为 Go）：多阶段构建出 scratch 镜像（USER 1000 + cap-drop ALL），
   // 多盘识别在 Go collector 内优先读 /hostproc/mounts、回退 /proc/mounts，无需额外挂 /proc。
   return { server_url: serverUrl, native_cmd: native, docker_cmd: docker, windows_cmd: windows, probe_targets: probeTargets || '', month_rotate: mr };

@@ -12,6 +12,9 @@
 .PARAMETER Interval       Report interval seconds (default 20)
 .PARAMETER ProbeTargets   label:host[:port] comma-separated (optional)
 .PARAMETER MonthRotate    Traffic reset day (0=cumulative, 1-31; default 0)
+.PARAMETER CaUrl          Server local CA download URL (auto-injected by server install command)
+.PARAMETER CaSha256       Expected SHA-256 of the CA (required with -CaUrl)
+.PARAMETER CaFile         Use a local CA file instead of downloading (optional)
 .PARAMETER InstallDir     Default %ProgramData%\diting-agent (same as the Python agent,
                           so upgrades reuse the same directory)
 .PARAMETER RepoBase       Release download base (default latest/download)
@@ -28,6 +31,9 @@ param(
     [int]$Interval = 20,
     [string]$ProbeTargets = '',
     [int]$MonthRotate = 0,
+    [string]$CaUrl = '',
+    [string]$CaSha256 = '',
+    [string]$CaFile = '',
     [string]$InstallDir = (Join-Path $env:ProgramData 'diting-agent'),
     [string]$RepoBase = 'https://github.com/fengzone85/diting/releases/latest/download'
 )
@@ -92,6 +98,50 @@ try {
     }
 } catch {
     Write-Warning "Could not grant LocalService perf-counter read: $($_.Exception.Message)"
+}
+
+# 0.5 Trust the server's local CA when provided by the install command.
+# Cross-machine agents must trust the private CA before any HTTPS report can succeed.
+# The CA download is bootstrapped without certificate validation (the cert is self-signed),
+# but its SHA-256 must match the fingerprint carried in the authenticated install command.
+if ($CaUrl -or $CaFile) {
+    if ($CaUrl -and -not $CaSha256) {
+        Write-Error '-CaUrl requires -CaSha256'
+        exit 1
+    }
+    if ($CaSha256 -and $CaSha256 -notmatch '^[0-9a-fA-F]{64}$') {
+        Write-Error 'Invalid -CaSha256 (expect 64 hex chars)'
+        exit 1
+    }
+    $caPath = Join-Path $InstallDir 'diting-ca.crt'
+    if ($CaFile) {
+        if (-not (Test-Path $CaFile)) { Write-Error "CA file missing: $CaFile"; exit 1 }
+        Copy-Item -Path $CaFile -Destination $caPath -Force
+    } else {
+        $oldCallback = [Net.ServicePointManager]::ServerCertificateValidationCallback
+        try {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+            [Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }
+            Invoke-WebRequest $CaUrl -OutFile $caPath -UseBasicParsing -TimeoutSec 60
+        } finally {
+            [Net.ServicePointManager]::ServerCertificateValidationCallback = $oldCallback
+        }
+    }
+    if ($CaSha256) {
+        $caGot = (Get-FileHash $caPath -Algorithm SHA256).Hash.ToLower()
+        if ($caGot -ne $CaSha256.ToLower()) {
+            Remove-Item $caPath -Force -ErrorAction SilentlyContinue
+            Write-Error "CA SHA256 mismatch: want $($CaSha256.ToLower()) got $caGot"
+            exit 1
+        }
+        Write-Host '[OK] CA SHA256 verified'
+    }
+    try {
+        Import-Certificate -FilePath $caPath -CertStoreLocation Cert:\LocalMachine\Root -ErrorAction Stop | Out-Null
+    } catch {
+        certutil.exe -addstore -f Root $caPath | Out-Null
+    }
+    Write-Host '[OK] CA trusted (LocalMachine\Root)'
 }
 
 # 1. Download exe + SHA256 verify

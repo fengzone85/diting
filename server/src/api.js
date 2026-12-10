@@ -21,6 +21,15 @@ const {
 
 router.use(rateLimit);
 
+// 服务端本地 CA 下载（受控端安装引导用；证书本身是公开信息，无需鉴权）。
+// 安装命令用命令内附带的 SHA-256 指纹校验，避免首次引导被中间人替换 CA。
+router.get('/ca.pem', (req, res) => {
+  const ca = require('./agent-ca').getAgentCa();
+  if (!ca) return res.status(404).json({ error: 'ca_not_configured' });
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.type('application/x-pem-file').send(ca.pem);
+});
+
 // ---- helpers ----
 const { validateReport, sanitizeCss } = require('./validate');
 

@@ -41,12 +41,18 @@ Usage: sudo bash install.sh [OPTIONS]
   --interval SECONDS     Report interval (default 20)
   --probe-targets LIST   label:host[:port] comma-separated
   --month-rotate N       traffic reset day (0=cumulative, 1-31; default 0)
+  --ca-url URL           server CA download URL (auto-injected by server install command)
+  --ca-sha256 HEX        expected SHA-256 of the CA (required with --ca-url)
+  --ca-file FILE         use a local CA file instead of downloading (optional)
   --repo URL             Release download base (default .../releases/latest/download)
 EOF
     exit 0
 }
 INTERVAL=20
 MONTH_ROTATE="${MONTH_ROTATE:-0}"
+CA_URL=""
+CA_SHA256=""
+CA_FILE_LOCAL=""
 RELEASE_BASE="https://github.com/fengzone85/diting/releases/latest/download"
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -60,6 +66,9 @@ while [[ $# -gt 0 ]]; do
         --interval) INTERVAL="$2"; shift 2 ;;
         --probe-targets) PROBE_TARGETS="$2"; shift 2 ;;
         --month-rotate) MONTH_ROTATE="$2"; shift 2 ;;
+        --ca-url) CA_URL="$2"; shift 2 ;;
+        --ca-sha256) CA_SHA256="$2"; shift 2 ;;
+        --ca-file) CA_FILE_LOCAL="$2"; shift 2 ;;
         --repo)
             # P2-6：只接受 https:// 或本地目录——明文 http 下载时 SHA 与二进制同源，
             # 无法自证完整性（中间人可同时篡改两者）。
@@ -155,6 +164,42 @@ fi
 validate_server_url "$SERVER_URL" || exit 1
 id diting >/dev/null 2>&1 || useradd -r -M -s /usr/sbin/nologin -d /nonexistent -c "Diting Agent" diting
 mkdir -p /opt/diting /var/lib/diting /etc/diting
+# 服务端使用本地私有 CA 时，跨机受控端必须信任它；否则 Go 在 TLS 握手阶段失败
+# （服务端完全看不到请求）。安装命令会自动携带 --ca-url/--ca-sha256：
+# 首次下载 CA 不做 TLS 校验（自签场景无法校验），但必须与命令内指纹一致。
+CA_ENV=""
+CA_SRC=""
+if [[ -n "$CA_URL" ]]; then
+    [[ -n "$CA_SHA256" ]] || { echo -e "${RED}[error] --ca-url requires --ca-sha256${NC}" >&2; exit 1; }
+    [[ "$CA_SHA256" =~ ^[0-9a-fA-F]{64}$ ]] || { echo -e "${RED}[error] invalid --ca-sha256${NC}" >&2; exit 1; }
+    CA_SRC="${TMP}/diting-ca.pem"
+    if command -v curl >/dev/null 2>&1; then
+        curl -kfsSL --max-time 60 --connect-timeout 15 "$CA_URL" -o "$CA_SRC" \
+            || { echo -e "${RED}[error] failed to download CA: $CA_URL${NC}" >&2; exit 1; }
+    elif command -v wget >/dev/null 2>&1; then
+        wget --no-check-certificate -T 60 -qO "$CA_SRC" "$CA_URL" \
+            || { echo -e "${RED}[error] failed to download CA: $CA_URL${NC}" >&2; exit 1; }
+    else
+        echo -e "${RED}[error] curl or wget required to download CA${NC}" >&2; exit 1
+    fi
+elif [[ -n "$CA_FILE_LOCAL" ]]; then
+    [[ -f "$CA_FILE_LOCAL" ]] || { echo -e "${RED}[error] CA file missing: $CA_FILE_LOCAL${NC}" >&2; exit 1; }
+    CA_SRC="$CA_FILE_LOCAL"
+fi
+if [[ -n "$CA_SRC" ]]; then
+    if [[ -n "$CA_SHA256" ]]; then
+        CA_WANT="$(printf '%s' "$CA_SHA256" | tr 'A-F' 'a-f')"
+        CA_GOT="$(sha256_of "$CA_SRC")"
+        [[ "$CA_GOT" == "$CA_WANT" ]] || {
+            echo -e "${RED}[error] CA SHA256 mismatch: want ${CA_WANT} got ${CA_GOT}${NC}" >&2
+            exit 1
+        }
+        echo -e "${GREEN}[OK] CA SHA256 verified${NC}"
+    fi
+    install -m 644 "$CA_SRC" /etc/diting/ca.pem
+    CA_ENV="SSL_CERT_FILE=/etc/diting/ca.pem"
+    echo -e "${GREEN}[OK] CA installed: /etc/diting/ca.pem${NC}"
+fi
 install -m 755 "${TMP}/${BIN_NAME}" /opt/diting/diting-agent
 chown root:root /opt/diting/diting-agent
 chown -R diting:diting /var/lib/diting && chmod 700 /var/lib/diting
@@ -166,6 +211,8 @@ MONTH_ROTATE=${MONTH_ROTATE}
 DISK_PATH=/
 "
 [[ -n "${PROBE_TARGETS:-}" ]] && ENV_CONTENT="${ENV_CONTENT}PROBE_TARGETS=${PROBE_TARGETS}
+"
+[[ -n "${CA_ENV:-}" ]] && ENV_CONTENT="${ENV_CONTENT}${CA_ENV}
 "
 # REL-02：临时文件建在目标同目录（/etc/diting，上方已 mkdir），保证 mv 为同文件系统
 # 原子 rename。默认 mktemp 落 /tmp（常为 tmpfs），跨设备 mv 退化为 copy+unlink，

@@ -153,6 +153,7 @@ need_val_guard() {
 # ── 非交互参数（供 CI / 批量部署）─────────────────────────────────────────────
 ACTION=""
 A_SERVER=""; A_ID=""; A_TOKEN=""; A_TOKEN_FILE=""; A_SETUP=""; A_SETUP_NAME=""; A_INTERVAL=""; A_PROBE_TARGETS=""; A_MONTH_ROTATE=""
+A_CA_URL=""; A_CA_SHA256=""
 A_BACKUP_PATH=""; A_BACKUP_KEEP=""; A_BACKUP_SCHEDULE=""
 # 服务端监听端口（安装时确定，写入 .env 的 PORT；空 = 交互询问 / 沿用现值）
 A_SERVER_PORT=""
@@ -269,6 +270,8 @@ show_usage() {
   --interval SEC          上报间隔（秒，默认 15）
   --probe-targets LIST    网络质量自测目标（label:host[:port] 逗号分隔；覆盖默认）
   --month-rotate N        流量重置日（0=累计口径，1–31；仅 Go 受控端，默认 0）
+  --ca-url URL            服务端 CA 证书地址（安装命令自动下发，通常无需手填）
+  --ca-sha256 HEX         CA 证书 SHA-256 指纹（与 --ca-url 配对，用于首次引导校验）
   --repo URL              自定义 raw 仓库地址（默认本项目 master 分支）
 EOF
 }
@@ -362,6 +365,8 @@ install_agent() {
     [[ -n "$A_INTERVAL" ]]   && args+=(--interval "$A_INTERVAL")
     [[ -n "$A_PROBE_TARGETS" ]] && args+=(--probe-targets "$A_PROBE_TARGETS")
     [[ -n "$A_MONTH_ROTATE" ]] && args+=(--month-rotate "$A_MONTH_ROTATE")
+    [[ -n "$A_CA_URL" ]]     && args+=(--ca-url "$A_CA_URL")
+    [[ -n "$A_CA_SHA256" ]]  && args+=(--ca-sha256 "$A_CA_SHA256")
 
     # 仓库内运行：直接复用本地 agent-go/install.sh（M3 起为 Go 版）
     if [[ -f "$SCRIPT_DIR/agent-go/install.sh" ]]; then
@@ -4142,6 +4147,8 @@ while [[ $# -gt 0 ]]; do
         --interval)    need_val_guard "$1" "${2:-}"; A_INTERVAL="${2:-}"; shift 2 ;;
         --probe-targets) need_val_guard "$1" "${2:-}"; A_PROBE_TARGETS="${2:-}"; shift 2 ;;
         --month-rotate) need_val_guard "$1" "${2:-}"; A_MONTH_ROTATE="${2:-}"; shift 2 ;;
+        --ca-url)      need_val_guard "$1" "${2:-}"; A_CA_URL="${2:-}"; shift 2 ;;
+        --ca-sha256)   need_val_guard "$1" "${2:-}"; A_CA_SHA256="${2:-}"; shift 2 ;;
         --repo)        need_val_guard "$1" "${2:-}"; REPO_RAW="${2:-}"; shift 2 ;;
         -h|--help)     show_usage; exit 0 ;;
         *) echo -e "${RED}[错误] 未知参数: $1${NC}" >&2; show_usage; exit 1 ;;
