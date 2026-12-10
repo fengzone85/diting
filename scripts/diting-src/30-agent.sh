@@ -11,6 +11,8 @@ install_agent() {
     [[ -n "$A_INTERVAL" ]]   && args+=(--interval "$A_INTERVAL")
     [[ -n "$A_PROBE_TARGETS" ]] && args+=(--probe-targets "$A_PROBE_TARGETS")
     [[ -n "$A_MONTH_ROTATE" ]] && args+=(--month-rotate "$A_MONTH_ROTATE")
+    [[ -n "$A_CA_URL" ]]     && args+=(--ca-url "$A_CA_URL")
+    [[ -n "$A_CA_SHA256" ]]  && args+=(--ca-sha256 "$A_CA_SHA256")
 
     # 仓库内运行：直接复用本地 agent-go/install.sh（M3 起为 Go 版）
     if [[ -f "$SCRIPT_DIR/agent-go/install.sh" ]]; then

@@ -412,6 +412,8 @@ while [[ $# -gt 0 ]]; do
         --interval)    need_val_guard "$1" "${2:-}"; A_INTERVAL="${2:-}"; shift 2 ;;
         --probe-targets) need_val_guard "$1" "${2:-}"; A_PROBE_TARGETS="${2:-}"; shift 2 ;;
         --month-rotate) need_val_guard "$1" "${2:-}"; A_MONTH_ROTATE="${2:-}"; shift 2 ;;
+        --ca-url)      need_val_guard "$1" "${2:-}"; A_CA_URL="${2:-}"; shift 2 ;;
+        --ca-sha256)   need_val_guard "$1" "${2:-}"; A_CA_SHA256="${2:-}"; shift 2 ;;
         --repo)        need_val_guard "$1" "${2:-}"; REPO_RAW="${2:-}"; shift 2 ;;
         -h|--help)     show_usage; exit 0 ;;
         *) echo -e "${RED}[错误] 未知参数: $1${NC}" >&2; show_usage; exit 1 ;;
