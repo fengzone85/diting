@@ -9,7 +9,7 @@ import EmptyState from '../components/ui/EmptyState.vue';
 import ErrorMessage from '../components/ui/ErrorMessage.vue';
 import HomeOverviewCards from '../components/home/HomeOverviewCards.vue';
 import HomeToolbar from '../components/home/HomeToolbar.vue';
-import { useApp, customTag } from '../composables/useApp';
+import { useApp, customTag, customTags } from '../composables/useApp';
 import { useI18n } from '../composables/useI18n';
 import { useHomeFilters } from '../composables/useHomeFilters';
 import { useHomeBilling } from '../composables/useHomeBilling';
@@ -123,6 +123,7 @@ const announcement = computed(() => {
               :key="agent.id"
               :agent="agent"
               :tag="customTag(agent.id)"
+              :tags="customTags(agent.id)"
               :draggable="true"
               :class="{ 'opacity-50': dragOverId === agent.id && dragId !== agent.id }"
               @dragstart="onDragStart(agent, $event)"

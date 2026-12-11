@@ -53,7 +53,7 @@ export interface UiSettings {
   background?: { enabled: boolean; type: 'image' | 'video'; url: string; blur: number; overlay: number };
   announcement?: { enabled: boolean; title: string; content: string };
   provider_aliases?: Record<string, string>;
-  custom_tags?: Record<string, string>;
+  custom_tags?: Record<string, string | string[]>;
   visitor_info?: boolean;
   // 数据库备份策略（由宿主侧 diting.sh 执行，这里只下发策略）
   backup_schedule?: 'off' | 'daily' | 'weekly';

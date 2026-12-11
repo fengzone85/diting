@@ -1,66 +1,77 @@
 <script setup lang="ts">
-// 简约节点卡·延迟/丢包柱状面板（2026-12-09 从 NodeCardSimple.vue 拆出）。
+// 简约节点卡·延迟/丢包面板：按运营商分行，每行 20 段当前快照条。
+import { computed } from 'vue';
 import { t } from '../../composables/useI18n';
-import type { SimplePingBar } from '../../composables/useNodeCardSimple';
+import { SIMPLE_BAR_COUNT, type SimpleProbeRow } from '../../composables/useNodeCardSimple';
 
 interface Props {
-  latencyBars: SimplePingBar[];
-  lossBars: SimplePingBar[];
-  avgLatency: string;
-  avgLoss: string;
+  rows: SimpleProbeRow[];
 }
 
-defineProps<Props>();
+const props = defineProps<Props>();
+
+const panels = [
+  { kind: 'latency' as const, labelKey: 'card.latency' },
+  { kind: 'loss' as const, labelKey: 'card.loss' },
+];
+
+const networkLabel = computed(() => {
+  const count = props.rows.length;
+  if (count === 0) return '';
+  if (count >= 3) return t('card.threeNetwork');
+  return t('card.networks', { n: count });
+});
 </script>
 
 <template>
   <div class="grid grid-cols-2 gap-1.5">
-    <!-- 延迟面板 -->
-    <div class="group/panel relative flex flex-col rounded-lg bg-slate-500/5" style="gap: 6px; padding: 8px; height: 44px;">
+    <div
+      v-for="panel in panels"
+      :key="panel.kind"
+      class="flex flex-col rounded-lg bg-slate-500/5"
+      style="gap: 6px; padding: 8px;"
+    >
       <div class="flex items-center justify-between text-[11px] leading-none">
-        <span class="text-muted-foreground">{{ t('card.latency') || '延迟' }}</span>
-        <span class="font-medium tabular-nums text-content">{{ avgLatency }}</span>
+        <span class="text-muted-foreground">{{ t(panel.labelKey) || panel.labelKey }}</span>
+        <span v-if="networkLabel" class="text-[10px] text-muted-foreground/70">{{ networkLabel }}</span>
       </div>
-      <div
-        class="grid items-end gap-[1px] opacity-80 group-hover/panel:opacity-100"
-        :style="{ height: '11px', gridTemplateColumns: `repeat(${latencyBars.length}, minmax(0, 1fr))`, gridTemplateRows: '11px' }"
-      >
-        <span
-          v-for="bar in latencyBars"
-          :key="bar.key"
-          class="group/data-tooltip relative block h-full w-full"
+
+      <div v-if="rows.length" class="flex flex-col" style="gap: 7px;">
+        <div v-for="row in rows" :key="row.key" class="flex flex-col" style="gap: 3px;">
+          <div class="flex items-center justify-between gap-1 text-[11px] leading-none">
+            <span class="flex items-center gap-1 min-w-0">
+              <span class="size-1.5 shrink-0 rounded-full" :style="{ background: row.dotColor }"></span>
+              <span class="truncate text-muted-foreground">{{ row.label }}</span>
+            </span>
+            <span class="shrink-0 font-medium tabular-nums text-content">
+              {{ panel.kind === 'latency' ? row.latency : row.loss }}
+            </span>
+          </div>
+          <div
+            class="grid gap-[1px]"
+            :style="{ gridTemplateColumns: `repeat(${SIMPLE_BAR_COUNT}, minmax(0, 1fr))` }"
+          >
+            <span
+              v-for="n in SIMPLE_BAR_COUNT"
+              :key="n"
+              :class="['block h-[4px] rounded-[1px]', panel.kind === 'latency' ? row.latencyClass : row.lossClass]"
+            ></span>
+          </div>
+        </div>
+      </div>
+
+      <div v-else class="flex flex-col" style="gap: 3px;">
+        <div class="text-[11px] leading-none text-muted-foreground">—</div>
+        <div
+          class="grid gap-[1px]"
+          :style="{ gridTemplateColumns: `repeat(${SIMPLE_BAR_COUNT}, minmax(0, 1fr))` }"
         >
           <span
-            :class="['block h-full w-full rounded-[1px] transition-transform duration-150 group-hover/data-tooltip:scale-y-160 group-hover/panel:opacity-60 group-hover/data-tooltip:opacity-100', bar.className]"
+            v-for="n in SIMPLE_BAR_COUNT"
+            :key="n"
+            class="block h-[4px] rounded-[1px] bg-muted-foreground/10"
           ></span>
-          <span v-if="bar.tooltip" class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] opacity-0 group-hover/data-tooltip:opacity-100" style="background: rgba(0,0,0,0.85); color: #fff;">
-            {{ bar.tooltip }}
-          </span>
-        </span>
-      </div>
-    </div>
-    <!-- 丢包面板 -->
-    <div class="group/panel relative flex flex-col rounded-lg bg-slate-500/5" style="gap: 6px; padding: 8px; height: 44px;">
-      <div class="flex items-center justify-between text-[11px] leading-none">
-        <span class="text-muted-foreground">{{ t('card.loss') || '丢包' }}</span>
-        <span class="font-medium tabular-nums text-content">{{ avgLoss }}</span>
-      </div>
-      <div
-        class="grid items-end gap-[1px] opacity-80 group-hover/panel:opacity-100"
-        :style="{ height: '11px', gridTemplateColumns: `repeat(${lossBars.length}, minmax(0, 1fr))`, gridTemplateRows: '11px' }"
-      >
-        <span
-          v-for="bar in lossBars"
-          :key="bar.key"
-          class="group/data-tooltip relative block h-full w-full"
-        >
-          <span
-            :class="['block h-full w-full rounded-[1px] transition-transform duration-150 group-hover/data-tooltip:scale-y-160 group-hover/panel:opacity-60 group-hover/data-tooltip:opacity-100', bar.className]"
-          ></span>
-          <span v-if="bar.tooltip" class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] opacity-0 group-hover/data-tooltip:opacity-100" style="background: rgba(0,0,0,0.85); color: #fff;">
-            {{ bar.tooltip }}
-          </span>
-        </span>
+        </div>
       </div>
     </div>
   </div>
@@ -88,7 +99,7 @@ defineProps<Props>();
 .bg-muted-foreground\/10 {
   background-color: rgba(127, 127, 127, 0.1);
 }
-.bg-muted-foreground\/15 {
-  background-color: rgba(127, 127, 127, 0.15);
+.bg-muted-foreground\/20 {
+  background-color: rgba(127, 127, 127, 0.2);
 }
 </style>
