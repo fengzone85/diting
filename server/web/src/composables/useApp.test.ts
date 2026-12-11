@@ -63,11 +63,16 @@ describe('useApp', () => {
     expect(providerAlias('a')).toBe('');
   });
 
-  it('customTag：命中 / 未命中', async () => {
-    const { state, customTag } = await load();
-    state.meta = { custom_tags: { a: '生产' } } as unknown as PublicMeta;
+  it('customTags：字符串拆分 / 数组 / 未命中', async () => {
+    const { state, customTag, customTags } = await load();
+    state.meta = {
+      custom_tags: { a: '生产, 核心', b: ['100Mbps', '电信 CN2/163'] },
+    } as unknown as PublicMeta;
+    expect(customTags('a')).toEqual(['生产', '核心']);
+    expect(customTags('b')).toEqual(['100Mbps', '电信 CN2/163']);
     expect(customTag('a')).toBe('生产');
-    expect(customTag('b')).toBe('');
+    expect(customTag('b')).toBe('100Mbps');
+    expect(customTags('c')).toEqual([]);
   });
 
   it('cardSchemeKeys：已知方案 / 未知回退 official / 无 meta', async () => {

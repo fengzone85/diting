@@ -454,7 +454,7 @@ export interface PublicMeta {
   background_light?: BackgroundConfig;
   announcement?: AnnouncementConfig;
   provider_aliases?: Record<string, string>;
-  custom_tags?: Record<string, string>;
+  custom_tags?: Record<string, string | string[]>;
   visitor_info?: boolean;
 }
 

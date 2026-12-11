@@ -120,7 +120,7 @@ export const visibleAgents = computed<Agent[]>(() => {
         (a.merchant || '').toLowerCase().includes(q) ||
         (a.country || '').toLowerCase().includes(q) ||
         (providerAlias(a.id, a.merchant).toLowerCase().includes(q)) ||
-        (customTag(a.id) || '').toLowerCase().includes(q)
+        (customTags(a.id).join(' ').toLowerCase().includes(q))
     );
   }
   return sortByOrder(list, serverOrder, localOrder);
@@ -133,9 +133,19 @@ export function providerAlias(_agentId: string, merchant?: string): string {
   return merchant || '';
 }
 
-// 节点自定义标签：meta.custom_tags[agentId]
+// 节点自定义标签：meta.custom_tags[agentId]，兼容单字符串与数组
+const TAG_SPLIT = /[,，、;；|\n]+/;
+
+export function customTags(agentId: string): string[] {
+  const raw = state.meta?.custom_tags?.[agentId];
+  if (!raw) return [];
+  const list = Array.isArray(raw) ? raw : String(raw).split(TAG_SPLIT);
+  return list.map((item) => String(item).trim()).filter(Boolean);
+}
+
+// 头部/列表只显示第一个标签；完整标签由卡片底部展示
 export function customTag(agentId: string): string {
-  return (state.meta?.custom_tags && state.meta.custom_tags[agentId]) || '';
+  return customTags(agentId)[0] || '';
 }
 
 // 卡片方案：返回需要展示的总览 StatCard 字段集合
@@ -320,6 +330,7 @@ export function useApp() {
     reorderAgents,
     providerAlias,
     customTag,
+    customTags,
     cardSchemeKeys,
     isFavoriteNode,
     toggleFavoriteNode,
