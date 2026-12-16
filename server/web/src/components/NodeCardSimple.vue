@@ -5,7 +5,6 @@ import type { Agent } from '../services/types';
 import { formatBytes } from '../utils/format';
 import { useI18n } from '../composables/useI18n';
 import { useNodeCardSimple } from '../composables/useNodeCardSimple';
-import { Cpu, Memory, HardDisk, TransferData } from './icons';
 import SimpleMetaCards from './node-card-simple/SimpleMetaCards.vue';
 import SimplePingBars from './node-card-simple/SimplePingBars.vue';
 
@@ -15,7 +14,6 @@ const props = defineProps<{
   agent: Agent;
   draggable?: boolean;
   tag?: string;
-  tags?: string[];
 }>();
 
 const emit = defineEmits<{
@@ -25,15 +23,9 @@ const emit = defineEmits<{
 
 const {
   cpu, memPct, merchantName, priceLabel, isWindows, memUsed, diskUsed, diskPct,
-  trafficUsed, trafficPct, barStatus, barBg, uptimeDays,
-  remainingDays, remainingValueLabel,
-  netOut, netIn, totalUp, totalDown, probeRows, derivedTags,
+  trafficUsed, trafficPct, barStatus, barBg, uptimeDays, expireDays,
+  netOut, netIn, totalUp, totalDown, latencyBars, lossBars, avgLatency, avgLoss, tags,
 } = useNodeCardSimple(computed(() => props.agent));
-
-const allTags = computed(() => {
-  const list = [...(props.tags || []), ...derivedTags.value];
-  return Array.from(new Set(list.filter(Boolean))).slice(0, 6);
-});
 </script>
 
 <template>
@@ -68,7 +60,7 @@ const allTags = computed(() => {
     <!-- Uptime + Price row -->
     <div class="relative z-20 flex items-center gap-1.5 -mt-1 h-[19px] overflow-hidden">
       <span class="shrink-0 text-[11px] px-2 py-0.5 rounded-full bg-slate-500/10 text-muted-foreground leading-tight">
-        {{ t('card.uptimeDays', { n: uptimeDays }) }}
+        {{ t('card.uptime') }} {{ uptimeDays }}d
       </span>
       <!-- 价格口径对齐参考面板：0 = 不显示、-1 = 免费、>0 = 实际金额 -->
       <span v-if="priceLabel" class="min-w-0 truncate text-[11px] px-2 py-0.5 rounded-full bg-slate-500/10 text-muted-foreground leading-tight">
@@ -81,10 +73,7 @@ const allTags = computed(() => {
       <!-- CPU -->
       <div class="flex flex-col gap-1">
         <div class="flex justify-between text-xs">
-          <span class="flex items-center gap-1.5 font-medium text-content">
-            <Cpu :size="14" style="color: #60a5fa" />
-            <span>CPU</span>
-          </span>
+          <span class="text-muted">CPU</span>
           <span class="tabular-nums font-medium text-content">{{ cpu.toFixed(1) }}%</span>
         </div>
         <div class="relative w-full overflow-hidden rounded-full" style="height: 4px; background: var(--bg-surface);">
@@ -99,10 +88,7 @@ const allTags = computed(() => {
       <!-- RAM -->
       <div class="flex flex-col gap-1">
         <div class="flex justify-between text-xs">
-          <span class="flex items-center gap-1.5 font-medium text-content">
-            <Memory :size="14" style="color: #34d399" />
-            <span>{{ t('card.memory') }}</span>
-          </span>
+          <span class="text-muted">RAM</span>
           <span class="tabular-nums font-medium text-content">{{ memPct.toFixed(1) }}%</span>
         </div>
         <div class="relative w-full overflow-hidden rounded-full" style="height: 4px; background: var(--bg-surface);">
@@ -113,10 +99,7 @@ const allTags = computed(() => {
       <!-- Disk -->
       <div class="flex flex-col gap-1">
         <div class="flex justify-between text-xs">
-          <span class="flex items-center gap-1.5 font-medium text-content">
-            <HardDisk :size="14" style="color: #fb923c" />
-            <span>{{ t('card.disk') }}</span>
-          </span>
+          <span class="text-muted">{{ t('card.disk') }}</span>
           <span class="tabular-nums font-medium text-content">{{ diskPct.toFixed(1) }}%</span>
         </div>
         <div class="relative w-full overflow-hidden rounded-full" style="height: 4px; background: var(--bg-surface);">
@@ -127,10 +110,7 @@ const allTags = computed(() => {
       <!-- Traffic -->
       <div class="flex flex-col gap-1">
         <div class="flex justify-between text-xs">
-          <span class="flex items-center gap-1.5 font-medium text-content">
-            <TransferData :size="14" style="color: #38bdf8" />
-            <span>{{ t('card.traffic') }}</span>
-          </span>
+          <span class="text-muted">{{ t('public.traffic') }}</span>
           <span class="tabular-nums font-medium" :style="{ color: trafficPct >= 95 ? 'var(--danger)' : trafficPct >= 80 ? 'var(--warning)' : 'var(--success)' }">
             {{ trafficPct > 0 ? `${trafficPct.toFixed(1)}%` : '∞' }}
           </span>
@@ -154,20 +134,24 @@ const allTags = computed(() => {
       :net-in="netIn"
       :total-up="totalUp"
       :total-down="totalDown"
-      :remaining-days="remainingDays"
-      :remaining-value="remainingValueLabel"
+      :expire-days="expireDays"
       :is-windows="isWindows"
     />
 
-    <SimplePingBars :rows="probeRows" />
+    <SimplePingBars
+      :latency-bars="latencyBars"
+      :loss-bars="lossBars"
+      :avg-latency="avgLatency"
+      :avg-loss="avgLoss"
+    />
 
-    <!-- Tags：custom_tags + 重置日/配额派生，备注不参与 -->
-    <div v-if="allTags.length" class="flex flex-wrap gap-1">
+    <!-- Tags -->
+    <div v-if="tags.length" class="flex flex-wrap gap-1">
       <span
-        v-for="tagText in allTags"
+        v-for="tagText in tags"
         :key="tagText"
-        class="text-[11px] rounded-full px-2 py-0.5 bg-slate-500/10 text-muted-foreground leading-tight"
-        :title="tagText"
+        class="text-[11px] rounded-full px-2 py-0"
+        style="color: var(--text-muted); border: 1px solid rgba(127,127,127,0.15);"
       >
         {{ tagText }}
       </span>
