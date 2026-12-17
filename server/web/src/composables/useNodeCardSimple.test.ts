@@ -8,6 +8,30 @@ vi.mock('./useApp', () => ({
   providerAlias: (_id: string, merchant?: string) => merchant || '',
 }));
 
+vi.mock('./useI18n', () => {
+  const dict: Record<string, string> = {
+    'public.free': '免费',
+    'card.cycle.month': '月',
+    'card.cycle.quarter': '季',
+    'card.cycle.halfYear': '半年',
+    'card.cycle.year': '年',
+    'card.cycle.months': '{n}个月',
+    'card.cycle.years': '{n}年',
+    'card.cycle.days': '{n}天',
+  };
+  return {
+    useI18n: () => ({
+      t: (key: string, vars?: Record<string, string | number>) => {
+        let text = dict[key] ?? key;
+        if (vars) {
+          for (const [k, v] of Object.entries(vars)) text = text.replace(`{${k}}`, String(v));
+        }
+        return text;
+      },
+    }),
+  };
+});
+
 import { useNodeCardSimple } from './useNodeCardSimple';
 
 function agent(extra: Record<string, unknown> = {}): Agent {
@@ -28,12 +52,19 @@ describe('useNodeCardSimple 基础指标', () => {
     expect(setup({ merchant: 'AWS' }).merchantName.value).toBe('AWS');
   });
 
-  it('价格胶囊：未填/0 不显示、-1 免费、>0 带币种', () => {
+  it('价格胶囊：未填/0 不显示、-1 免费、>0 按 billing_cycle 显示周期', () => {
     expect(setup({ price: undefined }).priceLabel.value).toBe('');
     expect(setup({ price: 0 }).priceLabel.value).toBe('');
-    expect(setup({ price: -1 }).priceLabel.value).toBe('public.free');
-    expect(setup({ price: 25 }).priceLabel.value).toBe('¥25/mo');
-    expect(setup({ price: 25, currency: '$' }).priceLabel.value).toBe('$25/mo');
+    expect(setup({ price: -1 }).priceLabel.value).toBe('免费');
+    expect(setup({ price: 25 }).priceLabel.value).toBe('¥25/月');
+    expect(setup({ price: 25, currency: '$' }).priceLabel.value).toBe('$25/月');
+    expect(setup({ price: 25, billing_cycle: 90 }).priceLabel.value).toBe('¥25/季');
+    expect(setup({ price: 25, billing_cycle: 180 }).priceLabel.value).toBe('¥25/半年');
+    expect(setup({ price: 100, billing_cycle: 365, currency: '$' }).priceLabel.value).toBe('$100/年');
+    expect(setup({ price: 100, billing_cycle: 1095, currency: '¥' }).priceLabel.value).toBe('¥100/3年');
+    expect(setup({ price: 100, billing_cycle: 60, currency: '$' }).priceLabel.value).toBe('$100/2个月');
+    expect(setup({ price: 100, billing_cycle: -1, billing_status: 'one_off', currency: '$' }).priceLabel.value).toBe('$100');
+    expect(setup({ price: 100, billing_cycle: 0, currency: '$' }).priceLabel.value).toBe('$100');
   });
 
   it('内存用量双口径：已上报显示 已用 / 总量，否则空串', () => {
