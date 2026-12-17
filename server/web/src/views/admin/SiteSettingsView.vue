@@ -204,6 +204,17 @@ onMounted(() => {
           </button>
         </div>
         <p v-if="setupTokenError" class="mt-2 text-xs text-rose-400">{{ setupTokenError }}</p>
+
+        <!-- 受控端下载中继：安装脚本在 GitHub 不可达时从本服务器取官方 release -->
+        <div class="mt-6 border-t border-white/10 pt-5">
+          <FormInput
+            v-model="local.ui.relay_enabled"
+            :label="t('settings.relayEnabled')"
+            :hint="t('settings.relayEnabledHint')"
+            type="checkbox"
+          />
+          <p class="mt-1 whitespace-pre-line text-xs leading-relaxed text-muted">{{ t('settings.relayEnabledNote') }}</p>
+        </div>
       </section>
 
       <!-- 资产与汇率：剩余价值 / 总价值按标准货币汇总（手工汇率或服务端每日自动拉取） -->

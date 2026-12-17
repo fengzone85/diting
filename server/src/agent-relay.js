@@ -380,12 +380,15 @@ router.get('/releases/agent/:os/:arch', relayRateLimit, async (req, res) => {
 });
 
 // ---- 测试/运维钩子 -----------------------------------------------------------
+// 生产开关：由 ui_settings.relay_enabled 的保存/启动流程调用，即时生效。
+function setEnabled(v) { enabled = !!v; }
+
 const _test = {
   setFetcher(fn) { fetcher = fn; },
   setVerifyKey(raw32) {
     verifyKey = crypto.createPublicKey({ key: spkiFromRaw(raw32), format: 'der', type: 'spki' });
   },
-  setEnabled(v) { enabled = !!v; },
+  setEnabled(v) { setEnabled(v); },
   setSlotWaitMs(ms) { slotWaitMs = ms; },
   resetRateLimit() { relayHits.clear(); },
   // 并发槽原语：单测直接验证「占满→等槽超时→释放后移交」，无需打 HTTP
@@ -399,7 +402,7 @@ const _test = {
   RelayError,
 };
 
-module.exports = { router, ASSETS, _test,
+module.exports = { router, ASSETS, _test, setEnabled,
   // 供「受控端一键分发」复用：取官方 release 资产（**已验签 + 已做架构校验**）。
   // 复用而非另写 GitHub 客户端，是为了不重复实现签名校验这一段安全逻辑。
   prepare, resolveTag };

@@ -245,3 +245,23 @@ test('S5 机器头识别：ELF/PE 与未知格式（fail closed）', () => {
   assert.strictEqual(relay._test.machineOf(Buffer.from('not a binary at all')), null);
   assert.strictEqual(relay._test.machineOf(Buffer.alloc(8, 0)), null);
 });
+
+test('S5 后台开关：PUT /api/settings 即时启停中继', async () => {
+  const H = { 'X-Admin-Token': process.env.ADMIN_TOKEN };
+  const orig = (await request(app).get('/api/settings').set(H)).body.ui;
+
+  let r = await request(app).put('/api/settings').set(H).send({ ui: { ...orig, relay_enabled: false } });
+  assert.strictEqual(r.status, 200);
+  let res = await get('/api/releases/agent/linux/amd64');
+  assert.strictEqual(res.status, 503);
+  assert.strictEqual(res.body.error, 'relay_disabled');
+
+  r = await request(app).put('/api/settings').set(H).send({ ui: { ...orig, relay_enabled: true } });
+  assert.strictEqual(r.status, 200);
+  res = await get('/api/releases/agent/linux/amd64');
+  assert.strictEqual(res.status, 200);
+
+  // 恢复原设置；before() 的 _test.setEnabled(true) 只影响内存开关，DB 仍是原值
+  await request(app).put('/api/settings').set(H).send({ ui: { ...orig, relay_enabled: orig.relay_enabled === true } });
+  relay._test.setEnabled(true);
+});
