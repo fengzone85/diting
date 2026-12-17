@@ -192,20 +192,45 @@ if ($actual -ne $expected) {
 }
 Write-Host '[OK] SHA256 verified'
 
-# REL-01：校验通过才替换正式 exe。Windows 会锁定运行中的 exe，先停计划任务并
-# 等进程退出（有界等待），再 Move-Item。失败则清理临时文件、保留旧 exe。
+# REL-01/REL-02：校验通过才替换正式 exe。Windows 会锁定运行中的 exe：
+# 先停所有 HostMonitorAgent-* 任务（换 AgentId 重装时旧任务仍会锁文件），
+# 有界等待进程退出；仍存活则强停，再替换。失败则清理临时文件并恢复旧任务。
 $taskName = "HostMonitorAgent-$AgentId"
-if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
-    Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+$agentTasks = @(Get-ScheduledTask -ErrorAction SilentlyContinue |
+    Where-Object { $_.TaskName -like 'HostMonitorAgent-*' })
+foreach ($t in $agentTasks) {
+    Stop-ScheduledTask -TaskName $t.TaskName -TaskPath $t.TaskPath -ErrorAction SilentlyContinue
 }
 $deadline = (Get-Date).AddSeconds(15)
 while ((Get-Process -Name 'diting-agent' -ErrorAction SilentlyContinue) -and ((Get-Date) -lt $deadline)) {
     Start-Sleep -Milliseconds 500
 }
+$remaining = @(Get-Process -Name 'diting-agent' -ErrorAction SilentlyContinue)
+if ($remaining.Count -gt 0) {
+    Write-Warning 'agent still running after task stop; forcing process stop'
+    $remaining | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 1
+}
 try {
-    Move-Item -Force $tmp $exe
+    # 先把旧 exe 改名，避免 Move-Item -Force 在已存在目标上触发 Win32 183
+    $old = "$exe.old"
+    Remove-Item $old -Force -ErrorAction SilentlyContinue
+    if (Test-Path $exe) { Move-Item -Force $exe $old }
+    try {
+        Move-Item -Force $tmp $exe
+        Remove-Item $old -Force -ErrorAction SilentlyContinue
+    } catch {
+        if (Test-Path $old) {
+            Remove-Item $exe -Force -ErrorAction SilentlyContinue
+            Move-Item -Force $old $exe -ErrorAction SilentlyContinue
+        }
+        throw
+    }
 } catch {
     Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+    foreach ($t in $agentTasks) {
+        Start-ScheduledTask -TaskName $t.TaskName -TaskPath $t.TaskPath -ErrorAction SilentlyContinue
+    }
     Write-Error "failed to replace exe: $($_.Exception.Message)"
     exit 1
 }
@@ -273,6 +298,16 @@ Start-ScheduledTask -TaskName $taskName
 Start-Sleep -Seconds 3
 $info = Get-ScheduledTaskInfo -TaskName $taskName
 Write-Host ("task state: {0}  lastRun: {1}" -f (Get-ScheduledTask -TaskName $taskName).State, $info.LastRunTime)
+# 安装成功后再清理旧 ID 任务，避免中途失败导致无任务可用
+foreach ($t in $agentTasks) {
+    if ($t.TaskName -ne $taskName) {
+        try {
+            Unregister-ScheduledTask -TaskName $t.TaskName -TaskPath $t.TaskPath -Confirm:$false -ErrorAction Stop
+        } catch {
+            Write-Warning "failed to remove stale task '$($t.TaskName)': $($_.Exception.Message)"
+        }
+    }
+}
 Write-Host ''
 Write-Host '=== install done (Go) ==='
 Write-Host "  config: $bat   exe: $exe"
