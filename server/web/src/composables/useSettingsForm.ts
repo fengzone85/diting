@@ -36,6 +36,8 @@ export interface UiSettings {
   public_show_business?: boolean;
   // 公开接口是否透出硬件档案（管理员手工录入；关闭 = 一键隐藏全部）
   public_show_hardware?: boolean;
+  // 受控端下载中继开关（仅管理端可见，不进入公开 meta）
+  relay_enabled?: boolean;
   home_layout?: 'grid' | 'list' | 'compact';
   public_theme?: string;
   probe_targets?: string;
@@ -120,6 +122,8 @@ export function emptySettingsForm(): SettingsForm {
       capacity_max_mb: 2048,
       // 硬件档案全局开关：默认公开（与 db.js getUiSettings 默认 true 一致）
       public_show_hardware: true,
+      // 受控端下载中继：默认关闭，避免旧部署无意开启外呼
+      relay_enabled: false,
       // 与服务端默认值一致（db.js getUiSettings 的 alert 默认 90/90/60）
       alert: { cpu_pct: 90, mem_pct: 90, offline_sec: 60 },
       // 资产汇率：必须与 db.js 默认值一致，否则保存设置会把该键写成 undefined
@@ -173,6 +177,7 @@ export function cloneSettings(src?: Settings | null): SettingsForm {
       capacity_enabled: ui.capacity_enabled !== false,
       capacity_max_rows: Number.isFinite(Number(ui.capacity_max_rows)) ? Number(ui.capacity_max_rows) : 2000000,
       capacity_max_mb: Number.isFinite(Number(ui.capacity_max_mb)) ? Number(ui.capacity_max_mb) : 2048,
+      relay_enabled: ui.relay_enabled === true,
     },
     notify: { ...notify },
   };

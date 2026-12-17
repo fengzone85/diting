@@ -12,6 +12,8 @@ module.exports = function createSettingsStore(db, { getConfig, setConfig, delete
     const def = { site_title: '', site_description: '', site_url: '', custom_css: '', custom_head: '', custom_body: '', default_sort: 'created', group_order: [], agent_server_url: '', admin_allow_ips: '', alert: { cpu_pct: 90, mem_pct: 90, offline_sec: 60 }, public_enabled: true,
       public_show_business: true,
       public_show_hardware: true,
+      // 受控端下载中继：环境变量仅作初始默认，后台开关保存后以库值为准
+      relay_enabled: process.env.RELAY_ENABLED === '1',
       home_layout: 'grid', public_theme: 'default', probe_targets: 'CM:www.10086.cn:443,CT:101.226.4.6,CU:202.106.0.20,GG:8.8.8.8', retention_days: 30, social_email: '', social_telegram: '', social_qq: '', social_website: '',
       glass_preset: 'emerald',
       glass_custom: {},

@@ -2,6 +2,7 @@ const express = require('express');
 const crypto = require('crypto');
 const router = express.Router();
 const db = require('./db');
+const agentRelay = require('./agent-relay');
 const { agentAuth, adminOrReadonly, adminOnly, agentScope, inAgentScope, auditLog } = require('./auth');
 const alerts = require('./alerts');
 // 在线判定统一口径（节点覆盖 > 分组覆盖 > 全局，与告警同源）
@@ -322,7 +323,14 @@ router.put('/settings', adminOnly, agentScope, agentGlobalOnly, (req, res) => {
     if (!Object.prototype.hasOwnProperty.call(b.ui, 'admin_dashboard_layout')) {
       b.ui.admin_dashboard_layout = uiBefore.admin_dashboard_layout ?? null;
     }
+    // 中继开关同理：旧客户端未携带时沿用旧值，避免保存设置把它重置成环境默认。
+    if (!Object.prototype.hasOwnProperty.call(b.ui, 'relay_enabled')) {
+      b.ui.relay_enabled = uiBefore.relay_enabled === true;
+    }
+    b.ui.relay_enabled = b.ui.relay_enabled === true;
     db.setUiSettings(b.ui);
+    // 即时生效，无需重启服务。
+    agentRelay.setEnabled(db.getUiSettings().relay_enabled === true);
   }
   if (b.notify && typeof b.notify === 'object') db.setNotifyConfig(b.notify);
   res.json({ ok: true });

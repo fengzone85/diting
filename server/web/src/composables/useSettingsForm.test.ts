@@ -147,6 +147,7 @@ describe('useSettingsForm', () => {
       api: { provider: '', base: 'CNY', rates: {}, updated_at: 0, last_try_at: 0, status: 'never', error: '' },
     });
     expect(f.ui.capacity_enabled).toBe(true);
+    expect(f.ui.relay_enabled).toBe(false);
   });
 
   it('冷加载（设置已就绪）回填且不误置 dirty；用户改动后不再被轮询覆盖', async () => {

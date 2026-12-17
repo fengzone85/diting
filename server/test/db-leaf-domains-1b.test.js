@@ -261,14 +261,16 @@ test('settings：UI 分层合并、整体替换与通知秘密字段保留不变
   assert.equal(defaults.public_enabled, true);
   assert.deepEqual(defaults.alert, { cpu_pct: 90, mem_pct: 90, offline_sec: 60 });
 
-  db.setUiSettings({ site_title: 'Contract', alert: { cpu_pct: 67 }, billing: { rates: { USD: 7.2 }, api: { rates: { EUR: 7.8 } } } });
+  db.setUiSettings({ site_title: 'Contract', relay_enabled: true, alert: { cpu_pct: 67 }, billing: { rates: { USD: 7.2 }, api: { rates: { EUR: 7.8 } } } });
   const merged = db.getUiSettings();
   assert.equal(merged.site_title, 'Contract');
+  assert.equal(merged.relay_enabled, true);
   assert.deepEqual(merged.alert, { cpu_pct: 67 });
   assert.deepEqual(merged.billing.rates, { USD: 7.2 });
   assert.deepEqual(merged.billing.api.rates, { EUR: 7.8 });
   db.setUiSettings({ site_title: 'Replacement' });
   assert.deepEqual(db.getUiSettings().alert, { cpu_pct: 90, mem_pct: 90, offline_sec: 60 });
+  assert.equal(db.getUiSettings().relay_enabled, process.env.RELAY_ENABLED === '1');
 
   const notifyDefaults = db.getNotifyConfig();
   assert.equal(notifyDefaults.smtp_host, 'smtp.contract.test');

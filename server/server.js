@@ -12,6 +12,8 @@ const v1 = require('./src/v1');
 const install = require('./src/install');
 // S5：受控端二进制签名中继（GET /api/releases/agent/:os/:arch）
 const agentRelay = require('./src/agent-relay');
+// 中继开关以库设置为准；RELAY_ENABLED=1 只作为旧部署的初始默认值。
+agentRelay.setEnabled(db.getUiSettings().relay_enabled === true);
 const alerts = require('./src/alerts');
 const releaseInfo = require('./src/release-info');
 const ai = require('./src/ai');
