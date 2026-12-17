@@ -758,6 +758,13 @@ export const zhCN: Record<string, string> = {
   'card.loss': '丢包',
   'card.expired': '已过期',
   'card.remainingDays': '剩余 {n} 天',
+  'card.cycle.month': '月',
+  'card.cycle.quarter': '季',
+  'card.cycle.halfYear': '半年',
+  'card.cycle.year': '年',
+  'card.cycle.months': '{n}个月',
+  'card.cycle.years': '{n}年',
+  'card.cycle.days': '{n}天',
 
   // 节点详情
   'node.backHome': '返回首页',

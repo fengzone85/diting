@@ -24,12 +24,29 @@ export function useNodeCardSimple(agent: ComputedRef<Agent>) {
   const cpu = computed(() => agent.value.cpu ?? agent.value.cpu_percent ?? 0);
   const memPct = computed(() => agent.value.mem_pct ?? 0);
   const merchantName = computed(() => providerAlias(agent.value.id, agent.value.merchant));
-  // 价格胶囊：0/未填 → 不显示；-1 → 免费；>0 → 货币 + 金额（对齐参考面板后台口径）
+  // 价格周期文案：按 billing_cycle（天）折月/季/半年/年，长周期优先折年
+  function cycleLabel(days: number): string {
+    if (days === 30) return t('card.cycle.month');
+    if (days === 90) return t('card.cycle.quarter');
+    if (days === 180) return t('card.cycle.halfYear');
+    if (days === 365) return t('card.cycle.year');
+    if (days % 365 === 0) return t('card.cycle.years', { n: days / 365 });
+    if (days % 30 === 0) return t('card.cycle.months', { n: days / 30 });
+    return t('card.cycle.days', { n: days });
+  }
+  // 价格胶囊：0/未填 → 不显示；-1 → 免费；>0 → 货币 + 金额 + 周期（一次性不标周期）
   const priceLabel = computed(() => {
-    const p = agent.value.price;
+    const a = agent.value;
+    const p = a.price;
     if (typeof p !== 'number' || p === 0) return '';
     if (p < 0) return t('public.free');
-    return `${agent.value.currency || '¥'}${p}/mo`;
+    const symbol = a.currency || '¥';
+    // 一次性/无周期：只显示总价，避免把总价误标成 /mo
+    if (a.billing_status === 'one_off' || (typeof a.billing_cycle === 'number' && a.billing_cycle <= 0)) {
+      return `${symbol}${p}`;
+    }
+    const days = typeof a.billing_cycle === 'number' && a.billing_cycle > 0 ? a.billing_cycle : 30;
+    return `${symbol}${p}/${cycleLabel(days)}`;
   });
   // Windows 无 Unix load（load1/5/15 恒 0）：卡片相应位置改显示进程总数
   const isWindows = computed(() => (agent.value.os || '').toLowerCase().includes('windows'));

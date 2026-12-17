@@ -756,6 +756,13 @@ export const enUS: Record<string, string> = {
   'card.loss': 'Loss',
   'card.expired': 'Expired',
   'card.remainingDays': '{n} days left',
+  'card.cycle.month': 'mo',
+  'card.cycle.quarter': 'qtr',
+  'card.cycle.halfYear': '6mo',
+  'card.cycle.year': 'yr',
+  'card.cycle.months': '{n}mo',
+  'card.cycle.years': '{n}yr',
+  'card.cycle.days': '{n}d',
 
   // node detail
   'node.backHome': 'Back to Home',
