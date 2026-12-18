@@ -19,6 +19,9 @@ const LOAD_FIELD_MAP = {
   swap: 'swap_used',
   swap_total: 'swap_total',
   load: 'load1',
+  // 社区主题的 LoadChart 普遍按三档负载取数；缺这两个字段时只能画 load1 一条线。
+  load5: 'load5',
+  load15: 'load15',
   temp: 'temp',
   disk: 'disk_used',
   disk_total: 'disk_total',
@@ -32,13 +35,13 @@ const LOAD_FIELD_MAP = {
 
 // REST /api/records/load 的记录字段顺序：与扁平记录不同（temp 在流量之后，且不含 uptime）。
 const REST_LOAD_RECORD_ORDER = [
-  'cpu', 'ram', 'ram_total', 'swap', 'swap_total', 'load',
+  'cpu', 'ram', 'ram_total', 'swap', 'swap_total', 'load', 'load5', 'load15',
   'disk', 'disk_total', 'net_in', 'net_out', 'net_total_up', 'net_total_down',
   'temp', 'process'
 ];
 
-// getNodesLatestStatus 的扁平状态字段（比 LOAD_FIELD_MAP 多 load5/load15，
-// 且需要 gpu/connections/connections_udp 占位）。值为 null 表示固定输出 0。
+// getNodesLatestStatus 的扁平状态字段（比 LOAD_FIELD_MAP 多 gpu/connections/
+// connections_udp 占位）。值为 null 表示固定输出 0。
 const LATEST_STATUS_FIELDS = [
   ['cpu', 'cpu'],
   ['gpu', null],
