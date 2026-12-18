@@ -175,7 +175,7 @@ assert_log_contains "rsync 被调用" "rsync "
 assert_log_contains "npm ci 被调用" "npm ci"
 assert_log_contains "node --check 被调用" "node --check"
 assert_log_contains "激活阶段有 rsync" "rsync -a --delete"
-grep -q "运行中仍为旧代码" "$TESTDIR/out.txt" && { ((PASS++)); echo "  ✅ 输出含「运行中仍为旧代码」"; } || { ((FAIL++)); echo "  ❌ 缺少提示"; ((TOTAL++)); }
+((TOTAL++)); grep -q "运行中仍为旧代码" "$TESTDIR/out.txt" && { ((PASS++)); echo "  ✅ 输出含「运行中仍为旧代码」"; } || { ((FAIL++)); echo "  ❌ 缺少提示"; }
 _teardown
 
 # 2. rsync 失败 → 运行副本未触碰
