@@ -184,6 +184,31 @@ test('POST /api/admin/theme/set：启用已装主题（非 GET）', async () => 
 
 // ---- 4. 配置值 ---------------------------------------------------------------
 
+test('主题静态资源缓存：hash 产物 immutable、固定资源 300s、HTML no-store', async () => {
+  const dir = path.join(theme.INSTALLED_THEMES_DIR, THEME.short);
+  fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'assets', 'index-a1b2c3d4.js'), 'console.log(1)');
+  fs.writeFileSync(path.join(dir, 'terrain.webp'), 'webp');
+
+  const hashed = await request(app).get(`/themes/${THEME.short}/assets/index-a1b2c3d4.js`);
+  assert.strictEqual(hashed.status, 200);
+  assert.match(hashed.headers['cache-control'], /immutable/);
+
+  const fixed = await request(app).get(`/themes/${THEME.short}/terrain.webp`);
+  assert.strictEqual(fixed.status, 200);
+  assert.strictEqual(fixed.headers['cache-control'], 'public, max-age=300, must-revalidate');
+
+  const html = await request(app).get(`/themes/${THEME.short}/`);
+  assert.strictEqual(html.status, 200);
+  assert.strictEqual(html.headers['cache-control'], 'no-store, must-revalidate');
+
+  const rawHtml = await request(app).get(`/themes/${THEME.short}/index.html`);
+  assert.strictEqual(rawHtml.headers['cache-control'], 'no-store, must-revalidate');
+
+  fs.rmSync(path.join(dir, 'assets'), { recursive: true, force: true });
+  fs.rmSync(path.join(dir, 'terrain.webp'), { force: true });
+});
+
 test('配置：GET 默认值 → POST 保存 → GET 回读 → 未知 key 400', async () => {
   const initial = await request(app).get(`/api/admin/theme/config?theme=${THEME.short}`).set(ADMIN);
   assert.strictEqual(initial.status, 200);

@@ -371,6 +371,20 @@ const THEME_MIME = {
   '.ico': 'image/x-icon', '.webp': 'image/webp',
   '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf'
 };
+
+// 主题静态资源缓存分级。此前所有主题文件一律 no-store：社区主题包普遍 10MB+
+// （Timefall 约 12MB，含地形图/音频），每个访客每次打开都全量重下。
+// - 构建产物（assets/ 下带内容 hash 的文件）内容不可变 → 永久缓存；
+// - 其余固定文件名资源（terrain/audio/preview 等）→ 5 分钟内可复用，过期须回源校验；
+// - 主题 HTML 仍 no-store，保证主题升级后立刻加载新的 hash 引用。
+const HASHED_ASSET_RE = /(^|\/)assets\/[^/]*-[A-Za-z0-9_-]{6,}\.[a-z0-9]+$/i;
+function themeAssetCacheControl(subPath) {
+  const ext = path.extname(subPath).toLowerCase();
+  if (!ext || ext === '.html') return 'no-store, must-revalidate';
+  return HASHED_ASSET_RE.test(subPath)
+    ? 'public, max-age=31536000, immutable'
+    : 'public, max-age=300, must-revalidate';
+}
 // 需要放宽 CSP 的主题集合：由 manifest 的 diting.needsRelaxedCsp 动态声明（见上方）。
 
 // 审查 C5：静态资源流统一投放。此前三处裸 `fs.createReadStream(fp).pipe(res)`：
@@ -427,7 +441,7 @@ app.get(/^\/themes\/([A-Za-z0-9_-]+)\/(.*)$/, (req, res, next) => {
   // 真实静态资源（带后缀）：存在则返回，否则 404 交给后续处理链。
   if (path.extname(req.path)) {
     if (!fs.existsSync(fp) || fs.statSync(fp).isDirectory()) return next();
-    res.setHeader('Cache-Control', 'no-store, must-revalidate');
+    res.setHeader('Cache-Control', themeAssetCacheControl(subPath));
     const ext = path.extname(fp).toLowerCase();
     res.setHeader('Content-Type', THEME_MIME[ext] || 'application/octet-stream');
     return serveFileStream(res, fp);
@@ -513,7 +527,7 @@ app.get('/{*splat}', (req, res, next) => {
       // 否则可读任意带扩展名文件（活体 PoC：8 层 ../ 读出 /etc/resolv.conf）。
       if (!fp.startsWith(assets.assetDir + path.sep)) return next();
       if (fs.existsSync(fp) && !fs.statSync(fp).isDirectory()) {
-        res.setHeader('Cache-Control', 'no-store, must-revalidate');
+        res.setHeader('Cache-Control', themeAssetCacheControl(req.path));
         const ext = path.extname(fp).toLowerCase();
         res.setHeader('Content-Type', THEME_MIME[ext] || 'application/octet-stream');
         return serveFileStream(res, fp);
