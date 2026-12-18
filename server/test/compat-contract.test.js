@@ -188,15 +188,15 @@ test('REST /api/records/load：完整记录字段集与取值不变', async () =
   const { body } = await get(`/api/records/load?uuid=${A}&hours=1&max_count=50`).expect(200);
   const rec = body.data.records[body.data.records.length - 1];
   assert.deepStrictEqual(keysOf(rec), [
-    'client', 'connections', 'cpu', 'disk', 'disk_total', 'load', 'net_in', 'net_out',
-    'net_total_down', 'net_total_up', 'process', 'ram', 'ram_total', 'swap', 'swap_total',
-    'temp', 'time'
+    'client', 'connections', 'cpu', 'disk', 'disk_total', 'load', 'load15', 'load5',
+    'net_in', 'net_out', 'net_total_down', 'net_total_up', 'process', 'ram', 'ram_total',
+    'swap', 'swap_total', 'temp', 'time'
   ]);
   assert.deepStrictEqual(
-    [rec.cpu, rec.ram, rec.ram_total, rec.swap, rec.swap_total, rec.load, rec.disk,
-      rec.disk_total, rec.net_in, rec.net_out, rec.net_total_up, rec.net_total_down,
-      rec.temp, rec.process, rec.connections],
-    [11, 1034, 8192, 128, 2048, 0.5, 20001, 100000, 101, 51, 2000000, 1000000, 45, 201, 0]
+    [rec.cpu, rec.ram, rec.ram_total, rec.swap, rec.swap_total, rec.load, rec.load5,
+      rec.load15, rec.disk, rec.disk_total, rec.net_in, rec.net_out, rec.net_total_up,
+      rec.net_total_down, rec.temp, rec.process, rec.connections],
+    [11, 1034, 8192, 128, 2048, 0.5, 0.4, 0.3, 20001, 100000, 101, 51, 2000000, 1000000, 45, 201, 0]
   );
 });
 
@@ -269,8 +269,8 @@ test('RPC common:getNodeRecentStatus：官方扁平记录（含 null 三态）�
   assert.strictEqual(r.count, 1);
   assert.deepStrictEqual(keysOf(r.records[0]), [
     'client', 'connections', 'connections_udp', 'cpu', 'disk', 'disk_total', 'load',
-    'net_in', 'net_out', 'net_total_down', 'net_total_up', 'process', 'ram', 'ram_total',
-    'swap', 'swap_total', 'temp', 'time', 'uptime'
+    'load15', 'load5', 'net_in', 'net_out', 'net_total_down', 'net_total_up', 'process',
+    'ram', 'ram_total', 'swap', 'swap_total', 'temp', 'time', 'uptime'
   ]);
   // 扁平记录直接取实时行：uptime 有真实值；cpu/ram 口径与 REST 一致
   assert.strictEqual(r.records[0].uptime, 3601);
@@ -283,8 +283,9 @@ test('RPC common:getRecords(type=load)：扁平数组字段集与 load_type 分�
   const rows = await rpc('common:getRecords', { type: 'load', uuid: A, hours: 1 });
   assert.ok(Array.isArray(rows), 'load 记录必须是裸数组');
   assert.deepStrictEqual(keysOf(rows[0]), [
-    'client', 'cpu', 'disk', 'disk_total', 'load', 'net_in', 'net_out', 'net_total_down',
-    'net_total_up', 'process', 'ram', 'ram_total', 'swap', 'swap_total', 'temp', 'time', 'uptime'
+    'client', 'cpu', 'disk', 'disk_total', 'load', 'load15', 'load5', 'net_in', 'net_out',
+    'net_total_down', 'net_total_up', 'process', 'ram', 'ram_total', 'swap', 'swap_total',
+    'temp', 'time', 'uptime'
   ]);
   const latest = rows[rows.length - 1];
   assert.strictEqual(latest.cpu, 11);
