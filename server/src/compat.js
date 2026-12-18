@@ -121,7 +121,8 @@ function projectLoadRecord(rec, fields) {
   return out;
 }
 function toLoadRecord(m) {
-  // 字段与顺序取自 REST_LOAD_RECORD_ORDER；connections 为固定占位 0（diting 不采集）。
+  // 字段与顺序取自 REST_LOAD_RECORD_ORDER（含 load/load5/load15 三档负载）；
+  // connections 为固定占位 0（diting 不采集）。
   const rec = { client: m.agent_id, time: new Date(m.ts).toISOString() };
   for (const f of REST_LOAD_RECORD_ORDER) rec[f] = Number(m[LOAD_FIELD_MAP[f]]) || 0;
   rec.connections = 0;
@@ -203,29 +204,41 @@ router.get('/records/ping', guard, asyncHandler(async (req, res) => {
       // （Array.isArray），对象被整体跳过 → 该接口恒返回 count:0 / tasks:[]，
       // 社区主题的延迟图永远是空的。现同时兼容两种格式，键名即任务名。
       const items = Array.isArray(probes)
-        ? probes.map((p) => ({
-            name: p.target || p.host || 'unknown',
-            value: p.latency != null ? Number(p.latency) : (p.avg != null ? Number(p.avg) : null),
-            loss: Number(p.loss) || 0,
-          }))
-        : Object.entries(probes).map(([name, v]) => ({
-            name,
-            value: v && v.ms != null ? Number(v.ms) : null,
-            loss: v && v.loss != null ? Number(v.loss) : (v && v.ok === true ? 0 : 100),
-            // F4 透传：社区主题不消费则无害；消费时可区分 tcp/http、状态码与证书剩余天数。
-            type: v && v.type === 'http' ? 'http' : 'tcp',
-            code: v && Number.isInteger(v.code) ? v.code : null,
-            cert_days: v && typeof v.cert_days === 'number' ? v.cert_days : null,
-          }));
+        ? probes.map((p) => {
+            const value = p.latency != null ? Number(p.latency) : (p.avg != null ? Number(p.avg) : null);
+            const loss = Number(p.loss) || 0;
+            return {
+              name: p.target || p.host || 'unknown',
+              value,
+              loss,
+              ok: value != null && Number.isFinite(value) && loss < 100,
+            };
+          })
+        : Object.entries(probes).map(([name, v]) => {
+            const value = v && v.ms != null ? Number(v.ms) : null;
+            const loss = v && v.loss != null ? Number(v.loss) : (v && v.ok === true ? 0 : 100);
+            return {
+              name,
+              value,
+              loss,
+              ok: value != null && Number.isFinite(value) && v.ok !== false && loss < 100,
+              // F4 透传：社区主题不消费则无害；消费时可区分 tcp/http、状态码与证书剩余天数。
+              type: v && v.type === 'http' ? 'http' : 'tcp',
+              code: v && Number.isInteger(v.code) ? v.code : null,
+              cert_days: v && typeof v.cert_days === 'number' ? v.cert_days : null,
+            };
+          });
       for (const it of items) {
-        if (it.value == null || !Number.isFinite(it.value)) continue;
+        const loss = Number(it.loss) || 0;
+        const ok = it.ok && it.value != null && Number.isFinite(it.value) && loss < 100;
         let t = tasks.get(it.name);
-        if (!t) { t = { id: probeTaskId(it.name), name: it.name, interval: PROBE_TASK_INTERVAL, loss: it.loss || 0, type: it.type || 'tcp', code: it.code ?? null, cert_days: it.cert_days ?? null }; tasks.set(it.name, t); }
-        // 官方 recordsResp 含 client（public.go:300-305）；单节点采样行可能不带 agent_id。
+        if (!t) { t = { id: probeTaskId(it.name), name: it.name, interval: PROBE_TASK_INTERVAL, loss, type: it.type || 'tcp', code: it.code ?? null, cert_days: it.cert_days ?? null }; tasks.set(it.name, t); }
+        // 社区主题统一把 value < 0 视为丢包（6/6 抽样主题）。失败/无延迟的探针必须
+        // 留下 -1 记录：否则该时间点在图上直接消失、basic_info.loss 恒为 0。
         records.push({
           task_id: t.id,
           time: new Date(m.ts).toISOString(),
-          value: it.value,
+          value: ok ? it.value : -1,
           client: m.agent_id || uuid || ''
         });
       }

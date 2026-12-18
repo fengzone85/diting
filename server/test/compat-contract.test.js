@@ -227,6 +227,12 @@ test('REST /api/records/ping：任务/记录字段与 task_id 口径不变', asy
   const rec = data.records[0];
   assert.deepStrictEqual(keysOf(rec), ['client', 'task_id', 'time', 'value']);
   assert.strictEqual(rec.client, A);
+  // 失败/无延迟探针写 value:-1（社区主题统一按负值计丢包），并在 basic_info 中体现
+  const lostTask = data.tasks.find((t) => t.name === '全丢');
+  assert.ok(lostTask, '失败探针也要登记任务');
+  const lost = data.records.find((r) => r.task_id === lostTask.id);
+  assert.strictEqual(lost.value, -1);
+  assert.ok(data.basic_info.find((b) => b.client === A).loss > 0, 'basic_info.loss 应大于 0');
 });
 
 test('REST /api/node/:uuid：详情历史字段集与取值不变', async () => {
