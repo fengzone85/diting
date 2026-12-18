@@ -5,15 +5,15 @@ description: 无 Docker 的原生 systemd 部署方式
 
 # 原生 Linux 部署
 
-适用于无 Docker 环境、精简系统、小内存 VPS（256-512MB）。受控端以 **Go 单二进制**运行（M3 起的默认形态），零外部依赖；服务端为 Node.js 原生进程。
+适用于无 Docker 环境、精简系统、小内存 VPS（服务端 512MB 起；只跑 Agent 可到 256MB）。受控端以 **Go 单二进制**运行（M3 起的默认形态），零外部依赖；服务端为 Node.js 原生进程。
 
 ## 资源对比
 
 | 部署形态 | 内存基线 | 前置依赖 | 体积 |
 |---|---|---|---|
 | Docker 容器（服务端） | 65-150MB | Docker Engine (~120MB) | ~80MB |
-| **原生 systemd** | 服务端 30-60MB + Go 受控端 <10MB | 无（受控端零依赖） | 二进制 ~5MB |
-| 差值 | **省 ~125MB** | — | — |
+| **原生 systemd** | 服务端 65-150MB + Go 受控端 <10MB | 无（受控端零依赖） | 二进制 ~5MB |
+| 差值 | **省 Docker Engine ~120MB** | — | — |
 
 > 受控端只有 Go 实现（原 Python 版已于 2026-10 下线并从仓库移除）。
 
@@ -103,7 +103,7 @@ curl -fsSL https://raw.githubusercontent.com/fengzone85/diting/master/agent-go/u
 
 两种形态可以混用：
 - 资源充裕的机器用 Docker（隔离性更好）
-- 256MB 小鸡用原生（省内存）
+- 256MB 小鸡只跑 Agent 时用原生（省内存）
 - 所有形态上报的数据格式完全一致
 
 切换形态：卸载当前形态 → 安装另一种形态 → 同一 Token 即可恢复历史数据。

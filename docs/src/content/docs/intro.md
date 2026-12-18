@@ -19,13 +19,13 @@ DiTing 是一个纯状态监控方案，专注于「在线/负载/CPU/内存/硬
     受控端仅出站上报，服务端无法向 Agent 下发任何指令。从架构层面杜绝 RCE。
   </Card>
   <Card title="🪶 轻量低耗" icon="seti:rocket">
-    原生部署的服务端约 30-60MB、Go 受控端 <10MB；受控端为单文件静态二进制，零外部依赖。
+    原生部署的服务端约 65-150MB（视节点数）、Go 受控端 <10MB；受控端为单文件静态二进制，零外部依赖。
   </Card>
   <Card title="🛡️ 安全优先" icon="seti:shield">
     TOTP 2FA、CSP、HTTPS 白名单、恒定时间比较、可选只读 Token（`READONLY_TOKEN`）、Prometheus `/metrics`。
   </Card>
   <Card title="📊 实用仪表盘" icon="seti:graph">
-    CPU/内存/磁盘/温度/Swap/网络质量/Ping 折线图，3 秒实时流量，Sparkline 趋势缩略。兼容 komari 社区皮肤。
+    CPU/内存/磁盘/温度/Swap/网络质量/Ping 折线图，3 秒实时流量，Sparkline 趋势缩略。兼容大部分 komari 社区皮肤。
   </Card>
   <Card title="🐳 双形态部署" icon="seti:docker">
     Docker 容器化或原生 systemd 部署，同一套代码零改动，用户按需选择。
@@ -44,7 +44,7 @@ DiTing 是一个纯状态监控方案，专注于「在线/负载/CPU/内存/硬
 ## 适用于
 
 - 🔐 安全偏执型运维 — 不接受任何远程控制能力
-- 💾 小内存机器用户（256-512MB）— 资源占用极低
+- 💾 小内存机器用户（512MB 起；只跑 Agent 可到 256MB）— 资源占用极低
 - 🕵️ 隐私优先者 — 数据完全自主，不经过第三方
 - 📋 代码审计/合规需求 — 核心受控端纯标准库、零依赖，服务端结构清晰可审计
 

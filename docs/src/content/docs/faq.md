@@ -125,8 +125,10 @@ SQLite 单文件。无需额外安装数据库服务。
 
 ### Q: 忘记 2FA 怎么办？
 
-目前**没有**一键重置 2FA 的开关：`sudo bash diting.sh --reset-admin-token` 只重置 `ADMIN_TOKEN`，
-**不影响** 2FA 状态。需 SSH 登录服务器改库关闭后重新绑定：
+先试启用 2FA 时保存的一次性恢复码：每个码只能用一次，可在登录、关闭 2FA 或修改密码时替代 TOTP 验证码，也可以在「设置 → 安全」重新生成（旧码作废）。
+
+如果恢复码也丢失或耗尽，目前**没有**一键重置 2FA 的开关：`sudo bash diting.sh --reset-admin-token` 只重置 `ADMIN_TOKEN`，
+**不影响** 2FA 状态。此时需 SSH 登录服务器改库关闭后重新绑定：
 
 ```sql
 -- 库位置：Docker 部署为 diting-server 容器内 /data/monitor.db（DB_PATH 可改）

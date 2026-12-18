@@ -12,7 +12,7 @@ DiTing 支持多种部署方式，按需选择。
 | 方式 | 适用场景 | 资源占用 | 部署时间 |
 |---|---|---|---|
 | Docker Compose | 有 Docker 环境 | 65-150MB | 5 分钟 |
-| 原生 Node + systemd | 无 Docker / 精简 | 30-60MB | 10 分钟 |
+| 原生 Node + systemd | 无 Docker / 精简 | 65-150MB | 10 分钟 |
 | 原生受控端 | 小内存机器 | Go <10MB、零外部依赖 | 3 分钟 |
 
 ## 服务端安装
@@ -34,7 +34,7 @@ docker compose up -d
 用一键脚本安装时，可用 `REPO_BRANCH` 锁定源码版本（分支或 tag 均可，便于可复现部署）：
 
 ```bash
-REPO_BRANCH=v1.2.0 sudo bash diting.sh --install-server --port 8081
+REPO_BRANCH=v1.0.4 sudo bash diting.sh --install-server --port 8081
 ```
 
 ### 原生部署
@@ -199,7 +199,7 @@ sudo bash diting.sh --update-server
 #    原生/systemd 部署（直接跑 node server.js）—— 无需挂载，指同一路径即可
 #    echo 'BACKUP_DIR=/opt/diting-backups' >> server/.env
 #    echo 'RESTORE_TRIGGER=/opt/diting-backups/restore.request' >> server/.env
-#    sudo systemctl restart simple-probe-server.service
+#    sudo systemctl restart diting-server.service
 
 # 3) 安装定时任务（含「每 5 分钟处理后台恢复请求」那一行，恢复功能依赖它）
 sudo bash diting.sh --backup-schedule install
