@@ -115,7 +115,7 @@ DISK_PATH=/ \
 
 > **告警阈值（审查 C-1/E2）**：`offline_sec`/`cpu_pct`/`mem_pct`/`disk_pct`/`temp_c` 按「节点覆盖 > 分组覆盖 > 后台显式设置 > 环境变量 > 默认」解析（S1/F1，覆盖表为空时行为与旧版一致），告警、看板、AI 摘要三端同源；`DISK_ALERT_PCT`（默认 90）与 `TEMP_ALERT_C`（默认 80）为磁盘/温度告警阈值。触发判定采用采样窗口：默认 `ALERT_WINDOW_SAMPLES=5` 内超限占比 ≥ `ALERT_TRIGGER_RATIO=0.7`；显式设置 `ALERT_SUSTAIN_SAMPLES=N` 退回旧的「连续 N 次全超限」。`ALERT_COOLDOWN_SEC`（默认 1800）为同类告警冷却，`ONLINE_NOTIFY_GRACE_SEC`（默认 180）为上线通知宽限期。
 
-> **供应链完整性（审查 B3/B4）**：安装脚本以 root 执行，从 GitHub Release 下载二进制并默认校验 `.sha256`（可用 `SP_AGENT_GO_SKIP_SHA256=1` 跳过，**生产切勿设置**）。更強的推荐：发布物附 cosign 或 gpg 签名，安装时先验签。敏感参数（`AGENT_TOKEN`/`SETUP_TOKEN`）建议用 `--token-file`/`--setup-token-file` 从文件读取，或经环境变量/临时文件传递——避免出现在 `ps` 输出与 shell history 中。
+> **供应链完整性（审查 B3/B4）**：安装脚本以 root 执行，从 GitHub Release 下载二进制并默认校验 `.sha256`（可用 `SP_AGENT_GO_SKIP_SHA256=1` 跳过，**生产切勿设置**）。发布物同时带 ed25519 `.sig`，服务端中继会验签后才转发；本地安装脚本目前只校验 `.sha256`，不校验 `.sig`。敏感参数（`AGENT_TOKEN`/`SETUP_TOKEN`）建议用 `--token-file`/`--setup-token-file` 从文件读取，或经环境变量/临时文件传递——避免出现在 `ps` 输出与 shell history 中。
 
 ### 环境变量
 

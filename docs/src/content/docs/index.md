@@ -28,7 +28,7 @@ import { Card, CardGrid } from '@astrojs/starlight/components';
     CPU/内存/磁盘/温度/Swap/网络质量折线图，实时流量，Sparkline 趋势缩略。
   </Card>
   <Card title="🎨 社区主题兼容">
-    komari 社区皮肤免改即用，运行时重写 HTML，不改模板产物。
+    大部分 komari 社区皮肤免改即用；个别主题的统计卡/曲线仍需联调。运行时重写 HTML，不改模板产物。
   </Card>
   <Card title="🔔 丰富告警">
     邮件 / Telegram / Webhook / 飞书 / 钉钉 / 企业微信 / Slack / Discord。

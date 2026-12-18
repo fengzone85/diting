@@ -62,7 +62,7 @@ Agent 之间互不通信，互不知道彼此存在。
 | 会话吊销 | 登录会话入库（`sessions` 表），可按设备单点踢出；吊销立即生效（同步失效服务端校验缓存） |
 | DB 故障取舍 | 会话表查询异常时默认 fail-open（签名有效即放行）；`STRICT_SESSION_DB=1` 切换 fail-close |
 
-> 目前**没有** 2FA 一键重置 / 恢复令牌，丢失设备需改库处理，见文末「TOTP 2FA → 2FA 重置」。
+> 启用 2FA 时会生成一次性恢复码；恢复码丢失或耗尽时，没有一键重置开关，需改库处理，见文末「TOTP 2FA → 2FA 重置与恢复码」。
 
 ### 登录暴力防护（F9）
 
@@ -129,7 +129,7 @@ Agent 之间互不通信，互不知道彼此存在。
 |---|---|
 | HTTPS 强制 | 非 localhost 请求 `exit(1)` |
 | 401/403 长退避 | 认证失败退避 600 秒，防爆破 |
-| 非 root 运行 | Docker 内 uid 1000（用户 `diting`）+ 只读挂载 `/:/host:ro` |
+| 非 root 运行 | Linux 原生 systemd `User=diting`；Windows 计划任务 `LocalService`（非 SYSTEM）；Docker uid 1000 + `cap_drop: ALL` + `no-new-privileges` + `/:/host:ro` 只读挂载 |
 | systemd 加固 | `NoNewPrivileges`、`ProtectSystem=strict`、`ProtectHome`、`ReadWritePaths=/var/lib/diting`、`PrivateTmp`（共 5 项，见《受控端部署》） |
 | 无 shell 调用 | `probe_one()` 使用 list 形式命令，不经过 shell |
 | 本地固定探测目标 | 探测目标写在 agent 本地环境变量；**运行期**服务端无任何下发通道（安装期由一键命令注入一次） |
@@ -192,10 +192,12 @@ DiTing 支持 TOTP（基于时间的一次性密码），兼容 Google Authentic
 3. 手动输入密钥到 TOTP 应用（Google Authenticator / 1Password 等；本项目不调用外部二维码服务，符合 CSP）
 4. 输入 6 位验证码确认
 
-### 2FA 重置
+### 2FA 重置与恢复码
 
-目前**没有**一键重置 2FA 的开关，也没有「启用时生成的一次性重置 Token」——`diting.sh --reset-admin-token`
-只重置 `ADMIN_TOKEN`，**不影响** 2FA 状态。丢失设备时需 SSH 登录服务器改库关闭：
+启用 2FA 时会生成一组一次性恢复码（只显示一次）。每个恢复码只能使用一次，可在登录、关闭 2FA 或修改密码时替代 TOTP 验证码；可在「设置 → 安全」重新生成，旧码随即作废。
+
+如果恢复码也丢失或耗尽，目前**没有**一键重置 2FA 的开关——`diting.sh --reset-admin-token`
+只重置 `ADMIN_TOKEN`，**不影响** 2FA 状态。此时需 SSH 登录服务器改库关闭：
 
 ```sql
 -- 库位置：Docker 部署为 diting-server 容器内 /data/monitor.db（DB_PATH 可改）；

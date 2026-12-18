@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://fengzone85.github.io/diting/sitemap-index.xml
