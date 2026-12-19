@@ -83,6 +83,9 @@ type Metrics struct {
 	// 间隔在快/慢档间变化，按 AGENT_INTERVAL 固定值估算最多偏差 3 倍。
 	Interval int `json:"interval"`
 
+	// TS 是采样时刻（Unix 毫秒），仅短缓冲补传使用；实时上报服务端仍以接收时刻为准。
+	TS int64 `json:"ts,omitempty"`
+
 	// Swap（始终发送，无 swap 时全 0）
 	SwapUsed  uint64  `json:"swap_used"`
 	SwapTotal uint64  `json:"swap_total"`

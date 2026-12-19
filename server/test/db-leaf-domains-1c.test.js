@@ -37,9 +37,10 @@ after(() => {
   db.db.close();
 });
 
-test('门面导出仍为 185 个，1C 内部清理方法不公开', () => {
+test('门面导出仍为 187 个，1C 内部清理方法不公开', () => {
   // 185 = 原 183 + getPublicAgents/getPublicAgent（2026-12-09 节点公开可见性）
-  assert.equal(Object.keys(db).length, 185);
+  // 187 = +insertMetricBackfill/getTrafficSnapshot（2026-12-20 短缓冲补传）
+  assert.equal(Object.keys(db).length, 187);
   for (const key of [
     'purgeAlertState', 'purgeAlertOverride', 'listExpiredDeletedAgentIds', 'hardDeleteAgent',
     'purgeAgentOnlineSessions', 'purgeAgentHour', 'evictTrafficCache', 'pruneMetrics',

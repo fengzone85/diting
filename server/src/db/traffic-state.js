@@ -116,9 +116,22 @@ module.exports = function createTrafficStateStore(db, {
     return { rx, tx };
   }
 
+  // 只读快照：补传路径用它反推历史月份的展示值，绝不回写 traffic_state。
+  const getTrafficSnapshot = (agentId) => {
+    const s = trafficCache.get(agentId);
+    if (!s) return null;
+    return {
+      used_rx: s.used_rx,
+      used_tx: s.used_tx,
+      last_rx: s.last_rx,
+      last_tx: s.last_tx,
+      cycle_key: s.cycle_key,
+    };
+  };
+
   return {
     accumulateTraffic, flushTraffic, hasTrafficCounter, correctTraffic, markTrafficGap,
-    trafficEstimateBucketed,
+    trafficEstimateBucketed, getTrafficSnapshot,
     evictTrafficCache: (id) => trafficCache.delete(id),
   };
 };
