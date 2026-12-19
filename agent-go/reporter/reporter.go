@@ -11,6 +11,8 @@ package reporter
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -49,11 +51,11 @@ type Reporter struct {
 // 也有限）。若未来要重新引入需服务端配套 gunzip 中间件。
 func NewReporter(serverURL, agentID, token string, interval time.Duration, version string) *Reporter {
 	return &Reporter{
-		serverURL:   serverURL + "/api/report",
-		agentID:     agentID,
-		token:       token,
-		interval:    interval,
-		userAgent:   "diting-agent-go/" + version,
+		serverURL: serverURL + "/api/report",
+		agentID:   agentID,
+		token:     token,
+		interval:  interval,
+		userAgent: "diting-agent-go/" + version,
 		client: &http.Client{
 			Timeout: timeout,
 			// P2-4：显式 CheckRedirect——跨主机重定向丢弃 Authorization（凭据只发给
@@ -145,6 +147,50 @@ func (r *Reporter) Report(ctx context.Context, payload []byte) error {
 
 // errAuthRejected 表示 401/403 认证失败。
 var errAuthRejected = fmt.Errorf("auth rejected")
+
+// ErrBackfillUnsupported 表示服务端不认识补传包装体（旧版本）。
+// 调用方收到后应清空缓冲并停用补传，实时上报不受影响。
+var ErrBackfillUnsupported = errors.New("backfill unsupported")
+
+// ReportBackfill 上报一条缓冲采样（单次尝试，不重试）。
+// 包装体形状与实时扁平 payload 不同，旧服务端会以 400 拒绝，避免把旧采样
+// 误记成当前时刻；新服务端按 ts 写入历史。
+func (r *Reporter) ReportBackfill(ctx context.Context, ts int64, payload []byte) error {
+	body, err := json.Marshal(map[string]interface{}{
+		"backfill": map[string]interface{}{
+			"ts":     ts,
+			"sample": json.RawMessage(payload),
+		},
+	})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.serverURL, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+r.token)
+	req.Header.Set("X-Agent-ID", r.agentID)
+	req.Header.Set("User-Agent", r.userAgent)
+
+	resp, err := r.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusBadRequest {
+		return ErrBackfillUnsupported
+	}
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return errAuthRejected
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("status %d", resp.StatusCode)
+	}
+	return nil
+}
 
 // doReport 执行单次 HTTP 上报。
 func (r *Reporter) doReport(payload []byte) error {

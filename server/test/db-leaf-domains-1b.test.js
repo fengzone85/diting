@@ -50,9 +50,10 @@ after(() => {
   db.db.close();
 });
 
-test('门面导出仍为 185 个，通知内部清理方法不公开', () => {
+test('门面导出仍为 187 个，通知内部清理方法不公开', () => {
   // 185 = 原 183 + getPublicAgents/getPublicAgent（2026-12-09 节点公开可见性）
-  assert.equal(Object.keys(db).length, 185);
+  // 187 = +insertMetricBackfill/getTrafficSnapshot（2026-12-20 短缓冲补传）
+  assert.equal(Object.keys(db).length, 187);
   assert.equal(Object.hasOwn(db, 'purgeAlertState'), false);
   assert.equal(Object.hasOwn(db, 'purgeAlertOverride'), false);
 });

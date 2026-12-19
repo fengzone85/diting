@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"os/signal"
 	"runtime/debug"
@@ -68,7 +69,8 @@ func main() {
 	probes.Start(ctx)
 
 	// 首次立即上报
-	prevM := runOnce(ctx, c, r, probes, cfg)
+	bf := newBackfillState()
+	prevM := runOnce(ctx, c, r, probes, cfg, bf)
 
 	// 自适应状态：首报后强制 3 轮快档建基线
 	var fastStreak int
@@ -94,7 +96,7 @@ func main() {
 			return
 		case <-time.After(wait):
 			t0 := time.Now()
-			m := runOnce(ctx, c, r, probes, cfg)
+			m := runOnce(ctx, c, r, probes, cfg, bf)
 			d := time.Since(t0)
 			if cfg.Adaptive {
 				decided := adaptiveInterval(prevM, m, cfg.FastInterval, cfg.SlowInterval, &fastStreak)
@@ -111,14 +113,75 @@ func main() {
 // lastReportAt 记录上一次上报时刻，用于计算并上报本机的实际上报间隔（审查 C-1/E2）。
 var lastReportAt time.Time
 
+// backfillState 管理失败采样的内存短缓冲。
+//
+// 设计边界（与方案一致）：
+//   - 只补最近 5 分钟的指标行，不落盘、不跨重启；
+//   - 不改变 online/last_seen/告警语义，服务端只写 metrics；
+//   - 每轮最多补 2 条、单条 3s 超时，且只在实时上报快速成功时补传，
+//     避免把上报周期拖过离线阈值。
+type backfillState struct {
+	buf      *reporter.BackfillBuffer
+	disabled bool
+}
+
+func newBackfillState() *backfillState {
+	return &backfillState{buf: reporter.NewBackfillBuffer()}
+}
+
+// report 先发实时上报；失败则入缓冲，成功后顺带补传最多 2 条旧采样。
+func (s *backfillState) report(ctx context.Context, r *reporter.Reporter, ts int64, payload []byte) {
+	start := time.Now()
+	if err := r.Report(ctx, payload); err != nil {
+		log.Printf("[warn] report: %v", err)
+		if !s.disabled {
+			s.buf.Add(ts, payload)
+		}
+		return
+	}
+	// 实时上报耗时过长时跳过本轮补传：优先保证下一轮实时上报不被顶到离线阈值。
+	if time.Since(start) <= 2*time.Second {
+		s.flush(ctx, r)
+	}
+}
+
+func (s *backfillState) flush(ctx context.Context, r *reporter.Reporter) {
+	if s.disabled {
+		return
+	}
+	for i := 0; i < 2; i++ {
+		item, ok := s.buf.Peek()
+		if !ok {
+			return
+		}
+		reqCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		err := r.ReportBackfill(reqCtx, item.TS, item.Payload)
+		cancel()
+		if err == nil {
+			s.buf.DropOldest()
+			continue
+		}
+		if errors.Is(err, reporter.ErrBackfillUnsupported) {
+			log.Println("[info] report backfill unsupported by server; disabled")
+			s.buf.Clear()
+			s.disabled = true
+			return
+		}
+		log.Printf("[warn] backfill: %v", err)
+		return
+	}
+}
+
 // runOnce 执行一次采集 + 上报，返回本轮指标（用于自适应判断；采集失败返回 nil）。
-func runOnce(ctx context.Context, c collector.Collector, r *reporter.Reporter, probes *collector.ProbeRunner, cfg *config.Config) *collector.Metrics {
+func runOnce(ctx context.Context, c collector.Collector, r *reporter.Reporter, probes *collector.ProbeRunner, cfg *config.Config, bf *backfillState) *collector.Metrics {
 	t0 := time.Now()
 	m, err := c.Collect()
 	if err != nil {
 		log.Printf("[error] collect: %v", err)
 		return nil
 	}
+	// 采样时刻（Unix 毫秒）：补传时作为历史时间戳；实时上报服务端仍用接收时刻。
+	m.TS = time.Now().UnixMilli()
 	// 审查 C-1/E2：上报本机实际上报间隔（距上次上报的秒数）。服务端用它
 	// （并结合相邻 ts 观测）校正离线阈值与 AI 超阈值时长估算；首轮无上次
 	// 时刻时留 0，服务端按"未上报"处理并回退到相邻 ts 观测。
@@ -144,11 +207,9 @@ func runOnce(ctx context.Context, c collector.Collector, r *reporter.Reporter, p
 	}
 	tMid := time.Since(tA)
 
-	// 上报
+	// 上报（失败入缓冲，恢复后补传）
 	t1 := time.Now()
-	if err := r.Report(ctx, payload); err != nil {
-		log.Printf("[warn] report: %v", err)
-	}
+	bf.report(ctx, r, m.TS, payload)
 	tReport := time.Since(t1)
 
 	if cfg.Debug {

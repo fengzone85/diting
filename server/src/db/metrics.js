@@ -10,6 +10,7 @@ module.exports = function createMetricsStore(db, { getConfig, setConfig }) {
   const stmts = {
     recentMetrics: db.prepare('SELECT * FROM metrics WHERE agent_id=? ORDER BY ts DESC LIMIT ?'),
     insertMetric: db.prepare(INSERT_SQL.sql),
+    hasMetricAt: db.prepare('SELECT 1 FROM metrics WHERE agent_id=? AND ts=? LIMIT 1'),
     countActiveAgents: db.prepare('SELECT COUNT(DISTINCT agent_id) AS c FROM metrics WHERE ts>=?'),
     latestMetric: db.prepare('SELECT * FROM metrics WHERE agent_id=? ORDER BY ts DESC LIMIT 1'),
     latestMetricsAll: db.prepare(`SELECT * FROM metrics
@@ -86,6 +87,14 @@ module.exports = function createMetricsStore(db, { getConfig, setConfig }) {
   const metricsProbesAll = (sinceTs, maxPoints) => heavyQueries.probesAll(db, sinceTs, maxPoints);
   const getMetricsSparklines = (agentId, sinceTs) => stmts.metricsSparklines.all(agentId, sinceTs);
   const insertMetric = (agent_id, m) => stmts.insertMetric.run(Object.assign({}, METRIC_DEFAULTS, m, { agent_id }));
+  // 补传落库：同一 (agent_id, ts) 已存在则跳过，保证重放幂等。
+  // 事务内「查 + 插」由 better-sqlite3 同步执行，Node 单线程下无并发竞态。
+  const insertBackfillTx = db.transaction((agentId, m) => {
+    if (stmts.hasMetricAt.get(agentId, m.ts)) return false;
+    stmts.insertMetric.run(Object.assign({}, METRIC_DEFAULTS, m, { agent_id: agentId }));
+    return true;
+  });
+  const insertMetricBackfill = (agentId, m) => insertBackfillTx(agentId, m);
   const getLatestMetric = (agent_id) => stmts.latestMetric.get(agent_id);
   const getLatestMetricsMap = () => {
     const map = new Map();
@@ -159,7 +168,7 @@ module.exports = function createMetricsStore(db, { getConfig, setConfig }) {
     getRecentMetrics, metricsSparklinesAllSampled, metricsClusterAvg, metricsDiskTrendAll,
     getMetricsSparklinesOne, getMetricsProbesOne, metricsProbesAll, getMetricsSparklines,
     getMetricsDiskTrendOne,
-    insertMetric, getLatestMetric, getLatestMetricsMap, countActiveAgents, getMetricsSampled,
+    insertMetric, insertMetricBackfill, getLatestMetric, getLatestMetricsMap, countActiveAgents, getMetricsSampled,
     getMetricsLoadOne, getMetricsLoadAll, countMetricsRows,
     getMetricsWatermark, setMetricsWatermark, observedIntervalSec,
     pruneMetrics,

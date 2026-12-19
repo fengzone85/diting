@@ -12,6 +12,7 @@ const { daysUntil, asyncHandler } = require('./util');
 const { autoRenewExpire } = require('./renew');
 const { computeBilling, summarizeByCurrency, convertSummary, normalizeCurrency } = require('./billing');
 const validators = require('./validate');
+const { handleBackfill } = require('./report-backfill');
 const { resolveSetupToken, isWeakSetupToken } = require('./setup-token');
 
 // 共享中间件与纯函数（限流 / 登录防护 / agentGlobalOnly / diffKeys / 安装命令）见 routes/_shared.js。
@@ -59,6 +60,8 @@ function maybeAutoRenew(agent) {
 }
 
 router.post('/report', agentAuth, (req, res) => {
+  // 短缓冲补传：形状与实时扁平 payload 明确区分，旧服务端会以 400 拒绝。
+  if (req.body && req.body.backfill) return handleBackfill(req, res);
   const m = validateReport(req.body);
   if (!m || m.cpu === null || m.mem_total === null) {
     return res.status(400).json({ error: 'invalid payload' });
